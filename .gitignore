@@ -1,0 +1,9 @@
+.DS_Store
+__pycache__/
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+extension/node_modules/
+extension/*.vsix
+.change-review/

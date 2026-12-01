@@ -1,0 +1,16 @@
+:root {
+  --workspace-divider: var(--vscode-widget-border, #475147);
+}
+body { margin: 0; padding: 0; }
+.panel-layout { height: 100vh; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.panel-toolbar { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 10px; background: var(--review-panel); }
+.panel-toolbar button {
+  padding: 3px 6px; color: var(--review-fg); background: var(--review-input);
+  border: 1px solid var(--review-border); border-radius: 3px; cursor: pointer;
+}
+.panel-toolbar button:focus-visible { outline: 2px solid var(--review-focus); }
+.review-map { grid-row: 1 / -1; }
+@media (max-width: 720px) {
+  .map-columns { grid-template-columns: 1fr; gap: 0; }
+}
+.panel-toolbar #dataset-label { color: var(--review-muted); align-self: center; margin-right: auto; }

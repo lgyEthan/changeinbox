@@ -1,0 +1,863 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:change-review-workbench:changes:2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "changes"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 2,
+      "type": "integer"
+    },
+    "changes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/change"
+      }
+    },
+    "stories": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/story"
+      }
+    }
+  },
+  "$defs": {
+    "text": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "change_id": {
+      "type": "string",
+      "pattern": "^C-[0-9]{3}(?![\\s\\S])"
+    },
+    "hunk_id": {
+      "type": "string",
+      "pattern": "^h-[0-9a-f]{8}(-([2-9]|[1-9][0-9]+))?(?![\\s\\S])"
+    },
+    "data_kind": {
+      "enum": [
+        "measured",
+        "illustrative"
+      ]
+    },
+    "change": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "type",
+        "numeric_impact",
+        "compat_path",
+        "hunks",
+        "verified",
+        "alternatives",
+        "no_alternatives_record",
+        "risk",
+        "requires",
+        "conflicts",
+        "checks",
+        "corrections",
+        "widget",
+        "tier",
+        "tier_reason",
+        "story",
+        "headline",
+        "problem",
+        "walkthrough",
+        "compare",
+        "unverified",
+        "glossary"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/change_id"
+        },
+        "title": {
+          "type": "string",
+          "pattern": "\\S",
+          "maxLength": 60
+        },
+        "type": {
+          "enum": [
+            "bugfix",
+            "behavior",
+            "perf",
+            "refactor",
+            "feature",
+            "api"
+          ]
+        },
+        "numeric_impact": {
+          "enum": [
+            "none",
+            "possible",
+            "confirmed"
+          ]
+        },
+        "compat_path": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "hunks": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/hunk_id"
+          }
+        },
+        "verified": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/verified"
+          }
+        },
+        "alternatives": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/alternative"
+          }
+        },
+        "no_alternatives_record": {
+          "type": "boolean"
+        },
+        "risk": {
+          "$ref": "#/$defs/risk"
+        },
+        "requires": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/change_id"
+          }
+        },
+        "conflicts": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/change_id"
+          }
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/check"
+          }
+        },
+        "corrections": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/correction"
+          }
+        },
+        "widget": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/toggle"
+            },
+            {
+              "$ref": "#/$defs/metrics"
+            },
+            {
+              "$ref": "#/$defs/flow"
+            },
+            {
+              "$ref": "#/$defs/plot"
+            },
+            {
+              "$ref": "#/$defs/custom"
+            }
+          ]
+        },
+        "tier": {
+          "enum": [
+            "A",
+            "B",
+            "C"
+          ]
+        },
+        "tier_reason": {
+          "$ref": "#/$defs/text"
+        },
+        "story": {
+          "$ref": "#/$defs/text"
+        },
+        "headline": {
+          "$ref": "#/$defs/headline"
+        },
+        "problem": {
+          "$ref": "#/$defs/problem"
+        },
+        "walkthrough": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/step"
+          },
+          "minItems": 1
+        },
+        "compare": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/comparison"
+          }
+        },
+        "unverified": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/unverified"
+          }
+        },
+        "glossary": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/term"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "tier": {
+                "const": "C"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "numeric_impact": {
+                "const": "none"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "verified": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "claim",
+        "evidence"
+      ],
+      "properties": {
+        "claim": {
+          "$ref": "#/$defs/text"
+        },
+        "evidence": {
+          "$ref": "#/$defs/evidence"
+        }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "ref",
+        "before",
+        "after"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "command",
+            "test",
+            "measurement"
+          ]
+        },
+        "ref": {
+          "$ref": "#/$defs/text"
+        },
+        "before": {},
+        "after": {}
+      }
+    },
+    "alternative": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "option",
+        "rejected_because"
+      ],
+      "properties": {
+        "option": {
+          "$ref": "#/$defs/text"
+        },
+        "rejected_because": {
+          "$ref": "#/$defs/text"
+        }
+      }
+    },
+    "check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "label",
+        "cmd",
+        "expected"
+      ],
+      "properties": {
+        "label": {
+          "$ref": "#/$defs/text"
+        },
+        "cmd": {
+          "type": "string",
+          "pattern": "^(?![\\s\\S]*[\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029])(?=[\\s\\S]*\\S)"
+        },
+        "expected": {
+          "$ref": "#/$defs/text"
+        }
+      }
+    },
+    "correction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "what_was_wrong",
+        "fix"
+      ],
+      "properties": {
+        "what_was_wrong": {
+          "$ref": "#/$defs/text"
+        },
+        "fix": {
+          "$ref": "#/$defs/text"
+        }
+      }
+    },
+    "toggle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "data_kind",
+        "before",
+        "after"
+      ],
+      "properties": {
+        "type": {
+          "const": "before-after-toggle"
+        },
+        "data_kind": {
+          "$ref": "#/$defs/data_kind"
+        },
+        "source": {
+          "$ref": "#/$defs/text"
+        },
+        "before": {
+          "type": "string"
+        },
+        "after": {
+          "type": "string"
+        }
+      }
+    },
+    "metrics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "rows"
+      ],
+      "properties": {
+        "type": {
+          "const": "metrics-table"
+        },
+        "rows": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/metric"
+          }
+        }
+      }
+    },
+    "metric": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "label",
+        "before",
+        "after",
+        "tolerance",
+        "data_kind"
+      ],
+      "properties": {
+        "label": {
+          "$ref": "#/$defs/text"
+        },
+        "before": {
+          "type": "number"
+        },
+        "after": {
+          "type": "number"
+        },
+        "tolerance": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "unit": {
+          "type": "string"
+        },
+        "data_kind": {
+          "$ref": "#/$defs/data_kind"
+        },
+        "source": {
+          "$ref": "#/$defs/text"
+        }
+      }
+    },
+    "flow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "data_kind",
+        "nodes"
+      ],
+      "properties": {
+        "type": {
+          "const": "flow"
+        },
+        "data_kind": {
+          "$ref": "#/$defs/data_kind"
+        },
+        "source": {
+          "$ref": "#/$defs/text"
+        },
+        "nodes": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "label",
+              "changed"
+            ],
+            "properties": {
+              "label": {
+                "$ref": "#/$defs/text"
+              },
+              "changed": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      }
+    },
+    "plot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "parameter",
+        "y_label",
+        "series",
+        "points"
+      ],
+      "properties": {
+        "type": {
+          "const": "param-plot"
+        },
+        "y_label": {
+          "$ref": "#/$defs/text"
+        },
+        "parameter": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "label",
+            "min",
+            "max",
+            "step",
+            "initial"
+          ],
+          "properties": {
+            "label": {
+              "$ref": "#/$defs/text"
+            },
+            "min": {
+              "type": "number"
+            },
+            "max": {
+              "type": "number"
+            },
+            "step": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "initial": {
+              "type": "number"
+            }
+          }
+        },
+        "series": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/series"
+          }
+        },
+        "points": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/point"
+          }
+        }
+      }
+    },
+    "series": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "label",
+        "expression",
+        "data_kind"
+      ],
+      "properties": {
+        "label": {
+          "$ref": "#/$defs/text"
+        },
+        "expression": {
+          "type": "string",
+          "pattern": "\\S",
+          "maxLength": 640
+        },
+        "data_kind": {
+          "$ref": "#/$defs/data_kind"
+        },
+        "source": {
+          "$ref": "#/$defs/text"
+        }
+      }
+    },
+    "point": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "label",
+        "x",
+        "y",
+        "data_kind"
+      ],
+      "properties": {
+        "label": {
+          "$ref": "#/$defs/text"
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "data_kind": {
+          "$ref": "#/$defs/data_kind"
+        },
+        "source": {
+          "$ref": "#/$defs/text"
+        }
+      }
+    },
+    "custom": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "data_kind",
+        "html"
+      ],
+      "properties": {
+        "type": {
+          "const": "custom-html"
+        },
+        "data_kind": {
+          "$ref": "#/$defs/data_kind"
+        },
+        "source": {
+          "$ref": "#/$defs/text"
+        },
+        "html": {
+          "$ref": "#/$defs/text"
+        }
+      }
+    },
+    "story": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "description"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/text"
+        },
+        "description": {
+          "$ref": "#/$defs/text"
+        }
+      }
+    },
+    "headline": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "changed",
+        "impact",
+        "decision"
+      ],
+      "properties": {
+        "changed": {
+          "type": "string",
+          "pattern": "\\S",
+          "maxLength": 100
+        },
+        "impact": {
+          "type": "string",
+          "pattern": "\\S",
+          "maxLength": 100
+        },
+        "decision": {
+          "type": "string",
+          "pattern": "\\S",
+          "maxLength": 100
+        }
+      }
+    },
+    "trigger": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "input",
+        "old_result",
+        "new_result"
+      ],
+      "properties": {
+        "input": {
+          "$ref": "#/$defs/text"
+        },
+        "old_result": {
+          "$ref": "#/$defs/text"
+        },
+        "new_result": {
+          "$ref": "#/$defs/text"
+        }
+      }
+    },
+    "problem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "as_is",
+        "trigger_example",
+        "no_example_reason",
+        "solution"
+      ],
+      "properties": {
+        "as_is": {
+          "$ref": "#/$defs/text"
+        },
+        "trigger_example": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/trigger"
+            }
+          ]
+        },
+        "no_example_reason": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/text"
+            }
+          ]
+        },
+        "solution": {
+          "$ref": "#/$defs/text"
+        },
+        "basis": {
+          "enum": [
+            "measured",
+            "author_explanation",
+            "inferred"
+          ]
+        }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "trigger_example": {
+              "type": "object"
+            },
+            "no_example_reason": {
+              "type": "null"
+            }
+          }
+        },
+        {
+          "properties": {
+            "trigger_example": {
+              "type": "null"
+            },
+            "no_example_reason": {
+              "type": "string"
+            }
+          }
+        }
+      ]
+    },
+    "step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "hunk",
+        "role",
+        "before"
+      ],
+      "properties": {
+        "hunk": {
+          "$ref": "#/$defs/hunk_id"
+        },
+        "role": {
+          "type": "string",
+          "pattern": "\\S",
+          "maxLength": 70
+        },
+        "before": {
+          "type": "string",
+          "pattern": "\\S",
+          "maxLength": 70
+        }
+      }
+    },
+    "comparison": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "item",
+        "before",
+        "after",
+        "changes"
+      ],
+      "properties": {
+        "item": {
+          "$ref": "#/$defs/text"
+        },
+        "before": {
+          "$ref": "#/$defs/text"
+        },
+        "after": {
+          "$ref": "#/$defs/text"
+        },
+        "changes": {
+          "enum": [
+            "yes",
+            "no",
+            "unknown"
+          ]
+        }
+      }
+    },
+    "unverified": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "claim",
+        "how_to_verify"
+      ],
+      "properties": {
+        "claim": {
+          "$ref": "#/$defs/text"
+        },
+        "how_to_verify": {
+          "$ref": "#/$defs/text"
+        },
+        "cmd": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^(?![\\s\\S]*[\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029])(?=[\\s\\S]*\\S)"
+            },
+            {
+              "type": "string",
+              "pattern": "^ *(?![\\s\\S])"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "risk": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "symptom",
+        "how_to_notice",
+        "rollback",
+        "rollback_note"
+      ],
+      "properties": {
+        "symptom": {
+          "$ref": "#/$defs/text"
+        },
+        "how_to_notice": {
+          "$ref": "#/$defs/text"
+        },
+        "rollback": {
+          "enum": [
+            "easy",
+            "medium",
+            "hard"
+          ]
+        },
+        "rollback_note": {
+          "$ref": "#/$defs/text"
+        }
+      }
+    },
+    "term": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "term",
+        "plain",
+        "example"
+      ],
+      "properties": {
+        "term": {
+          "$ref": "#/$defs/text"
+        },
+        "plain": {
+          "type": "string",
+          "pattern": "\\S",
+          "maxLength": 80
+        },
+        "example": {
+          "$ref": "#/$defs/text"
+        }
+      }
+    }
+  }
+}

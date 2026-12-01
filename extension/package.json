@@ -1,0 +1,340 @@
+{
+  "name": "changeinbox",
+  "displayName": "ChangeInbox",
+  "publisher": "change-review-tools",
+  "description": "Read why your AI changed the code and approve each change in VS Code.",
+  "version": "0.1.0",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.100.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "workspaceContains:.change-review/config.json",
+    "onWebviewPanel:changeReview.card"
+  ],
+  "main": "./dist/extension.js",
+  "extensionKind": [
+    "workspace"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    },
+    "virtualWorkspaces": {
+      "supported": false
+    }
+  },
+  "scripts": {
+    "build": "node build.cjs",
+    "typecheck": "tsc --noEmit",
+    "package": "npm run build && vsce package --no-dependencies",
+    "test:integration": "node test/run.cjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/vscode": "~1.100.0",
+    "@vscode/vsce": "^3.0.0",
+    "esbuild": "^0.27.0",
+    "typescript": "~5.9.0"
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "changeReview.open",
+        "title": "ChangeInbox: Open"
+      },
+      {
+        "command": "changeReview.map",
+        "title": "ChangeInbox: Review Map",
+        "icon": "$(list-tree)"
+      },
+      {
+        "command": "changeReview.next",
+        "title": "ChangeInbox: Next Change"
+      },
+      {
+        "command": "changeReview.previous",
+        "title": "ChangeInbox: Previous Change"
+      },
+      {
+        "command": "changeReview.nextPending",
+        "title": "ChangeInbox: Next Unreviewed Change"
+      },
+      {
+        "command": "changeReview.compare",
+        "title": "ChangeInbox: Compare with BASE"
+      },
+      {
+        "command": "changeReview.groupFile",
+        "title": "ChangeInbox: Group by File"
+      },
+      {
+        "command": "changeReview.groupState",
+        "title": "ChangeInbox: Group by Status"
+      },
+      {
+        "command": "changeReview.groupType",
+        "title": "ChangeInbox: Group by Type"
+      },
+      {
+        "command": "changeReview.exportUnclassified",
+        "title": "ChangeInbox: Export Unclassified Hunks"
+      },
+      {
+        "command": "changeReview.refresh",
+        "title": "ChangeInbox: Refresh"
+      },
+      {
+        "command": "changeReview.pin",
+        "title": "ChangeInbox: Pin / Unpin Card"
+      },
+      {
+        "command": "changeReview.rebind",
+        "title": "ChangeInbox: Rebind Edited Hunks"
+      },
+      {
+        "command": "changeReview.prepare",
+        "title": "ChangeInbox: Prepare AI Review",
+        "icon": "$(export)"
+      },
+      {
+        "command": "changeReview.import",
+        "title": "ChangeInbox: Import AI Review",
+        "icon": "$(go-to-file)"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "changeReview.next",
+        "key": "alt+j",
+        "when": "changeReview.active && (editorTextFocus || activeWebviewPanelId == 'changeReview.card')"
+      },
+      {
+        "command": "changeReview.previous",
+        "key": "alt+k",
+        "when": "changeReview.active && (editorTextFocus || activeWebviewPanelId == 'changeReview.card')"
+      },
+      {
+        "command": "changeReview.nextPending",
+        "key": "alt+u",
+        "when": "changeReview.active && (editorTextFocus || activeWebviewPanelId == 'changeReview.card')"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "changeReview",
+          "title": "ChangeInbox",
+          "icon": "review.svg"
+        }
+      ]
+    },
+    "views": {
+      "changeReview": [
+        {
+          "id": "changeReview.changes",
+          "name": "Changes"
+        },
+        {
+          "id": "changeReview.summary",
+          "name": "Summary"
+        }
+      ]
+    },
+    "menus": {
+      "view/title": [
+        {
+          "command": "changeReview.import",
+          "when": "view == changeReview.changes",
+          "group": "navigation"
+        },
+        {
+          "command": "changeReview.prepare",
+          "when": "view == changeReview.changes",
+          "group": "navigation"
+        },
+        {
+          "command": "changeReview.map",
+          "when": "view == changeReview.changes",
+          "group": "navigation"
+        },
+        {
+          "command": "changeReview.groupFile",
+          "when": "view == changeReview.changes",
+          "group": "1_group@1"
+        },
+        {
+          "command": "changeReview.groupState",
+          "when": "view == changeReview.changes",
+          "group": "1_group@2"
+        },
+        {
+          "command": "changeReview.groupType",
+          "when": "view == changeReview.changes",
+          "group": "1_group@3"
+        },
+        {
+          "command": "changeReview.refresh",
+          "when": "view == changeReview.changes",
+          "group": "1_group@4"
+        },
+        {
+          "command": "changeReview.exportUnclassified",
+          "when": "view == changeReview.changes",
+          "group": "1_group@5"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "ChangeInbox",
+      "properties": {
+        "changeReview.python": {
+          "type": "string",
+          "default": "python",
+          "scope": "machine-overridable",
+          "description": "Python 3.9+ executable used for the review CLI."
+        },
+        "changeReview.git": {
+          "type": "string",
+          "default": "git",
+          "scope": "machine-overridable",
+          "description": "Git executable for baseline comparisons and checkout discovery."
+        }
+      }
+    },
+    "colors": [
+      {
+        "id": "changeReview.pending.lineBackground",
+        "description": "ChangeInbox pending lineBackground.",
+        "defaults": {
+          "dark": "#7da8e327",
+          "light": "#275d9920",
+          "highContrast": "#7da8e327",
+          "highContrastLight": "#275d9920"
+        }
+      },
+      {
+        "id": "changeReview.pending.overview",
+        "description": "ChangeInbox pending overview.",
+        "defaults": {
+          "dark": "#8fbdf5",
+          "light": "#275d99",
+          "highContrast": "#8fbdf5",
+          "highContrastLight": "#275d99"
+        }
+      },
+      {
+        "id": "changeReview.approved.lineBackground",
+        "description": "ChangeInbox approved lineBackground.",
+        "defaults": {
+          "dark": "#76cc8e2a",
+          "light": "#27864822",
+          "highContrast": "#76cc8e2a",
+          "highContrastLight": "#27864822"
+        }
+      },
+      {
+        "id": "changeReview.approved.overview",
+        "description": "ChangeInbox approved overview.",
+        "defaults": {
+          "dark": "#a6dfaa",
+          "light": "#22693c",
+          "highContrast": "#a6dfaa",
+          "highContrastLight": "#22693c"
+        }
+      },
+      {
+        "id": "changeReview.revise.lineBackground",
+        "description": "ChangeInbox revise lineBackground.",
+        "defaults": {
+          "dark": "#d9b45e2b",
+          "light": "#976e0a22",
+          "highContrast": "#d9b45e2b",
+          "highContrastLight": "#976e0a22"
+        }
+      },
+      {
+        "id": "changeReview.revise.overview",
+        "description": "ChangeInbox revise overview.",
+        "defaults": {
+          "dark": "#e5c16d",
+          "light": "#765300",
+          "highContrast": "#e5c16d",
+          "highContrastLight": "#765300"
+        }
+      },
+      {
+        "id": "changeReview.hold.lineBackground",
+        "description": "ChangeInbox hold lineBackground.",
+        "defaults": {
+          "dark": "#d9b45e2b",
+          "light": "#976e0a22",
+          "highContrast": "#d9b45e2b",
+          "highContrastLight": "#976e0a22"
+        }
+      },
+      {
+        "id": "changeReview.hold.overview",
+        "description": "ChangeInbox hold overview.",
+        "defaults": {
+          "dark": "#e5c16d",
+          "light": "#765300",
+          "highContrast": "#e5c16d",
+          "highContrastLight": "#765300"
+        }
+      },
+      {
+        "id": "changeReview.rejected.lineBackground",
+        "description": "ChangeInbox rejected lineBackground.",
+        "defaults": {
+          "dark": "#e581812b",
+          "light": "#bf343a22",
+          "highContrast": "#e581812b",
+          "highContrastLight": "#bf343a22"
+        }
+      },
+      {
+        "id": "changeReview.rejected.overview",
+        "description": "ChangeInbox rejected overview.",
+        "defaults": {
+          "dark": "#ffa09b",
+          "light": "#9d3236",
+          "highContrast": "#ffa09b",
+          "highContrastLight": "#9d3236"
+        }
+      },
+      {
+        "id": "changeReview.stale.lineBackground",
+        "description": "ChangeInbox stale lineBackground.",
+        "defaults": {
+          "dark": "#ed966633",
+          "light": "#bc562a20",
+          "highContrast": "#ed966633",
+          "highContrastLight": "#bc562a20"
+        }
+      },
+      {
+        "id": "changeReview.stale.overview",
+        "description": "ChangeInbox stale overview.",
+        "defaults": {
+          "dark": "#ffc097",
+          "light": "#963d1a",
+          "highContrast": "#ffc097",
+          "highContrastLight": "#963d1a"
+        }
+      }
+    ]
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/lgyEthan/changeinbox.git",
+    "directory": "extension"
+  },
+  "homepage": "https://github.com/lgyEthan/changeinbox#readme",
+  "bugs": {
+    "url": "https://github.com/lgyEthan/changeinbox/issues"
+  }
+}
