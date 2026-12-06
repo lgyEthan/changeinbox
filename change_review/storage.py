@@ -3,6 +3,7 @@
 import json
 import math
 import os
+import stat
 import tempfile
 from datetime import datetime, timezone
 
@@ -12,7 +13,7 @@ class ReviewError(Exception):
 
 
 def now():
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(timezone.utc).isoformat(timespec="microseconds")
 
 
 def json_text(value, *, indent=2):
@@ -28,7 +29,7 @@ def review_directory(root):
     return directory
 
 
-def read_json(path, *, optional=False):
+def parse_json(value):
     def reject_constant(token):
         raise ValueError(f"{token} is not a JSON value")
 
@@ -46,20 +47,22 @@ def read_json(path, *, optional=False):
             result[key] = value
         return result
 
-    if path.is_symlink():
-        raise ReviewError(f"{path.name} must be a regular review file")
+    return json.loads(
+        value, parse_constant=reject_constant,
+        parse_float=finite_float, object_pairs_hook=unique_keys,
+    )
+
+
+def read_json(path, *, optional=False):
     try:
-        return json.loads(
-            path.read_text(encoding="utf-8"),
-            parse_constant=reject_constant,
-            parse_float=finite_float,
-            object_pairs_hook=unique_keys,
-        )
+        if not stat.S_ISREG(path.lstat().st_mode):
+            raise ReviewError(f"{path.name} must be a regular review file")
+        return parse_json(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
         if optional:
             return None
         raise ReviewError(f"{path.name} is missing") from None
-    except (UnicodeError, ValueError) as error:
+    except (UnicodeError, ValueError, RecursionError) as error:
         raise ReviewError(f"{path.name}: {error}") from None
 
 
@@ -67,16 +70,25 @@ def write_json(path, value):
     write_text(path, json_text(value) + "\n")
 
 
+def is_collection(directory):
+    config = read_json(directory / "config.json", optional=True)
+    return isinstance(config, dict) and config.get("review_collection") is True
+
+
 def write_text(path, value):
     # A reader sees either the previous complete file or the new complete file.
-    with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".review-", delete=False) as f:
-        temp_path = f.name
+    temp_path = None
     try:
-        with open(temp_path, "wb") as f:
+        with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".review-", delete=False) as f:
+            temp_path = f.name
             f.write(value.encode("utf-8", errors="backslashreplace"))
             f.flush()
             os.fsync(f.fileno())
         os.replace(temp_path, path)
+        temp_path = None
     finally:
-        if os.path.exists(temp_path):
-            os.unlink(temp_path)
+        if temp_path is not None:
+            try:
+                os.unlink(temp_path)
+            except FileNotFoundError:
+                pass

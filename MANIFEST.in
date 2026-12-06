@@ -1,0 +1,2 @@
+include .agents/skills/changeinbox/SKILL.md
+recursive-include .agents/skills/changeinbox/references *.json

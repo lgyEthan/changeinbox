@@ -138,6 +138,46 @@
             "$ref": "#/$defs/change_id"
           }
         },
+        "require_reasons": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "reason"],
+            "additionalProperties": false,
+            "properties": {
+              "id": {"$ref": "#/$defs/change_id"},
+              "reason": {"type": "string", "pattern": "\\S", "maxLength": 240}
+            }
+          }
+        },
+        "release_unit": {"type": "string", "pattern": "\\S", "maxLength": 100},
+        "release_reason": {"type": "string", "pattern": "\\S", "maxLength": 240},
+        "related": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "reason"],
+            "additionalProperties": false,
+            "properties": {
+              "id": {"$ref": "#/$defs/change_id"},
+              "reason": {"type": "string", "pattern": "\\S", "maxLength": 240},
+              "when": {"type": "string", "pattern": "\\S", "maxLength": 120}
+            }
+          }
+        },
+        "review_group": {"type": "string", "pattern": "\\S", "maxLength": 100},
+        "feedback_answers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["note_id", "answer"],
+            "additionalProperties": false,
+            "properties": {
+              "note_id": {"type": "string", "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"},
+              "answer": {"type": "string", "pattern": "\\S", "maxLength": 4000}
+            }
+          }
+        },
         "conflicts": {
           "type": "array",
           "uniqueItems": true,
@@ -737,6 +777,22 @@
       "properties": {
         "hunk": {
           "$ref": "#/$defs/hunk_id"
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "landmarks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["line", "role"],
+            "properties": {
+              "line": {"type": "integer", "minimum": 1},
+              "role": {"type": "string", "pattern": "\\S", "maxLength": 70}
+            }
+          }
         },
         "role": {
           "type": "string",

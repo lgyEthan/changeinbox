@@ -1,0 +1,82 @@
+{
+  "schema_version": 2,
+  "changes": [
+    {
+      "id": "C-003",
+      "title": "Set the default retry count",
+      "type": "behavior",
+      "numeric_impact": "none",
+      "compat_path": null,
+      "hunks": [
+        "h-11111111",
+        "h-22222222"
+      ],
+      "tier": "A",
+      "tier_reason": "The default changes for callers that omit the option.",
+      "story": "Requests",
+      "headline": {
+        "changed": "Calls without a retry count override use 2 instead of 1.",
+        "impact": "Explicit overrides still take precedence.",
+        "decision": "Adopt 2 as the default retry count?"
+      },
+      "problem": {
+        "as_is": "The current retry count is 1.",
+        "solution": "Set the default to 2 and keep explicit overrides.",
+        "basis": "author_explanation",
+        "trigger_example": null,
+        "no_example_reason": "Synthetic illustration without a running service."
+      },
+      "walkthrough": [
+        {
+          "hunk": "h-11111111",
+          "role": "Select the default retry count",
+          "before": "Used the previous default."
+        },
+        {
+          "hunk": "h-22222222",
+          "role": "Carry the chosen value into the client.",
+          "before": "Overrode the configuration."
+        }
+      ],
+      "compare": [
+        {
+          "item": "Input type",
+          "before": "integer",
+          "after": "integer",
+          "changes": "no"
+        }
+      ],
+      "verified": [],
+      "unverified": [
+        {
+          "claim": "Explicit callers keep their original value.",
+          "how_to_verify": "Pass a custom value and inspect the received settings.",
+          "cmd": "python -m unittest test_settings"
+        }
+      ],
+      "alternatives": [],
+      "no_alternatives_record": true,
+      "risk": {
+        "symptom": "Clients wait longer during an outage.",
+        "how_to_notice": "Measure elapsed time on a failed request.",
+        "rollback": "easy",
+        "rollback_note": "Restore the previous default."
+      },
+      "glossary": [],
+      "requires": [],
+      "conflicts": [],
+      "checks": [],
+      "corrections": [],
+      "widget": null
+    }
+  ],
+  "request_id": "feedback-example1",
+  "transitions": {
+    "C-001": [
+      "C-003"
+    ],
+    "C-002": [
+      "C-003"
+    ]
+  }
+}

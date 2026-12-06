@@ -144,6 +144,20 @@ def test_checks_are_opt_in_and_confirmed(repo, described):
     assert failed.returncode != 0 and json.loads(failed.stdout)["errors"][0]["code"] == "check-failed"
 
 
+def test_dependency_reason_belongs_to_a_declared_prerequisite(described):
+    _, current, data = described
+    first = data["changes"][0]
+    reason = {"id": "C-002", "reason": "The caller uses the exported retry settings."}
+    first["requires"] = ["C-002"]
+    first["require_reasons"] = [reason]
+    assert not validate_changes(data, current)["errors"]
+    first["require_reasons"].append({**reason, "reason": "Duplicate explanation."})
+    assert {issue["code"] for issue in validate_changes(data, current)["errors"]} == {"dependency-reason"}
+    first["requires"] = []
+    first["require_reasons"] = [reason]
+    assert {issue["code"] for issue in validate_changes(data, current)["errors"]} == {"dependency-reason"}
+
+
 def test_status_stale_missing_owner_and_approved_dependencies(repo, described):
     base, current, data = described
     by_id = hunk_index(current)
@@ -169,7 +183,10 @@ def test_status_stale_missing_owner_and_approved_dependencies(repo, described):
     assert status["violations"] == [{"kind": "conflicts", "change": "C-001", "target": "C-002"}]
     repo.put("b.py", b"saved after approval\n")
     status = json.loads(repo.cli("status", "--json").stdout)
-    assert status["counts"]["stale"] == 1 and status["changes"][1]["stale"]
+    assert status["counts"]["stale"] == 2
+    assert status["changes"][1]["stale"] and status["changes"][1]["direct_stale"]
+    assert status["changes"][0]["stale"] and not status["changes"][0]["direct_stale"]
+    assert status["changes"][0]["stale_causes"] == ["C-002"]
     assert len(status["unclassified"]) == 1 and status["unclassified"][0] != second["hunks"][0]
     result = repo.cli("validate", "--json")
     assert result.returncode != 0
@@ -207,7 +224,7 @@ def test_plot_expression_has_a_restricted_grammar():
 
 @pytest.mark.parametrize("case", [
     "walk-missing", "walk-repeat", "walk-foreign", "diff", "commit", "changed", "impact", "decision",
-    "role", "before", "walk-total", "term", "problem-length", "both-reasons", "neither-reason",
+    "role", "before", "term", "problem-length", "both-reasons", "neither-reason",
     "measured-without-example", "tier-c-numeric", "tier-c-numeric-confirmed", "no-invariant", "v1-why",
     "duplicate-story", "unknown-story", "empty-old-result", "unsafe-unverified-command",
 ])
@@ -228,7 +245,7 @@ def test_v2_valid_and_invalid_examples(described, case):
         p.update(trigger_example={"input": "a", "old_result": "b", "new_result": "c"}, no_example_reason=None, basis="measured")
     if case == "problem-length":
         p.update(as_is="a"*398, no_example_reason="b", solution="c")
-    if case in ("role", "before", "walk-total"):
+    if case in ("role", "before"):
         c["walkthrough"][0].update(role="a" * 35, before="b" * 34)
     assert validate_changes(data, current) == {"errors": [], "warnings": []}
     if case == "walk-missing":
@@ -243,8 +260,6 @@ def test_v2_valid_and_invalid_examples(described, case):
         c["headline"][case] += "글"
     elif case in ("role", "before"):
         c["walkthrough"][0][case] = "글" * 71
-    elif case == "walk-total":
-        c["walkthrough"][0]["before"] += "글"
     elif case == "term":
         c["glossary"][0]["plain"] += "글"
     elif case == "problem-length":
@@ -294,3 +309,241 @@ def test_v2_warnings_describe_editorial_issues(described, case):
     report = validate_changes(data, current)
     assert not report["errors"]
     assert [issue["code"] for issue in report["warnings"]] == [code]
+
+
+@pytest.mark.parametrize("sentence, evaluative", [
+    ("Pass the optimizer to the caller.", False),
+    ("optimizer를 호출한다.", False),
+    ("공개판에 같은 최적화기가 없다.", False),
+    ("좌표 최적화에는 이 단계가 없었다.", False),
+    ("호출 비용을 최적화했다.", True),
+    ("The runner configures two optimisers.", False),
+    ("Optimize the retry path.", True),
+    ("The retry path is optimised.", True),
+    ("This adds retry optimization.", True),
+    ("optimized라고 표시한다.", True),
+    ("재시도 경로를 최적화한다.", True),
+])
+def test_optimizer_wording_and_repeated_evaluative_sentences(described, sentence, evaluative):
+    _, current, data = described
+    record = data["changes"][0]
+    record["headline"]["impact"] = sentence
+    record["problem"]["solution"] = sentence
+    report = validate_changes(data, current)
+    assert not report["errors"]
+    expected = [{
+        "code": "evaluative-wording",
+        "message": f"C-001: evaluation needs a number and a measurement: {sentence}",
+    }] if evaluative else []
+    assert report["warnings"] == expected
+
+
+def test_deleted_file_guide_uses_original_line():
+    identifier = "h-12345678"
+    card = change("C-001", [identifier])
+    card["walkthrough"][0]["line"] = 8
+    data = {"schema_version": 2, "changes": [card]}
+    hunk = {"id": identifier, "lines": [{"old_no": 8, "new_no": None}]}
+    snapshot = {"files": [{"new_mode": "000000", "hunks": [hunk]}]}
+    assert not validate_changes(data, snapshot)["errors"]
+    snapshot["files"][0]["new_mode"] = "100644"
+    assert "walkthrough-line" in {issue["code"] for issue in validate_changes(data, snapshot)["errors"]}
+
+
+def test_release_units_and_prerequisites_constrain_the_final_set():
+    from itertools import product
+    from change_review.validation import change_status, schema_errors
+
+    ids = [f"C-{i:03}" for i in range(1, 5)]
+    hunks = [{"id": f"h-{i:08x}", "content_sha256": f"{i:064x}"} for i in range(1, 5)]
+    current = {"files": [{"hunks": hunks}]}
+    cards = [change(key, [hunk["id"]]) for key, hunk in zip(ids, hunks)]
+    for card, unit in zip(cards, ("caller ABI", "caller ABI", "reader ABI", "reader ABI")):
+        card["release_unit"] = unit
+        card["review_group"] = "User workflow"
+    cards[1]["requires"] = [ids[2]]
+    data = {"schema_version": 2, "changes": cards}
+    assert not validate_changes(data, current)["errors"]
+    for selection in product(("approved", "rejected"), repeat=4):
+        decisions = {key: {"decision": decision, "bound_hunks": [hunk]}
+                     for key, decision, hunk in zip(ids, selection, hunks)}
+        status = change_status(data, decisions, current)
+        a, b, c, d = selection
+        expected = a == b and c == d and (b != "approved" or c == "approved")
+        assert (not status["violations"]) == expected, selection
+    for invalid in (None, 3, "", "  ", "x" * 101):
+        cards[0]["release_unit"] = invalid
+        assert any("release_unit" in error for error in schema_errors(data))
+
+
+def test_secondary_anchors_share_the_primary_side_and_need_distinct_rows():
+    key = "h-12345678"
+    card = change("C-001", [key])
+    step = card["walkthrough"][0]
+    step.update(line=5, landmarks=[{"line": 6, "role": "Handle a missing entry"}])
+    data = {"schema_version": 2, "changes": [card]}
+    hunk = {"id": key, "lines": [{"old_no": i + 10, "new_no": i} for i in (5, 6)]}
+    snapshot = {"files": [{"new_mode": "100644", "hunks": [hunk]}]}
+    def codes():
+        return {entry["code"] for entry in validate_changes(data, snapshot)["errors"]}
+    assert not codes()
+    step["landmarks"][0]["line"] = 5
+    assert "walkthrough-landmarks" in codes()
+    step["landmarks"][0]["line"] = 16
+    assert "walkthrough-line" in codes()
+    snapshot["files"][0]["new_mode"] = "000000"
+    step["line"] = 15
+    assert not codes()
+
+
+def test_release_contract_has_a_unit_and_consistent_selection(described):
+    _, current, data = described
+    first, second = data["changes"]
+    first["release_reason"] = "Both sides need the new calling convention."
+    def codes():
+        return {entry["code"] for entry in validate_changes(data, current)["errors"]}
+    assert "release-reason" in codes()
+    first["release_unit"] = second["release_unit"] = "Caller contract"
+    assert not codes()
+    second["conflicts"] = [first["id"]]
+    assert "incompatible-selection" in codes()
+
+
+def test_required_release_set_reports_conflicting_member_regardless_of_direction():
+    from change_review.validation import impossible_selections
+
+    cards = {key: change(key, []) for key in ("C-001", "C-002", "C-003", "C-004")}
+    cards["C-001"]["requires"] = ["C-002"]
+    cards["C-002"]["release_unit"] = "Source and consumer"
+    cards["C-003"]["release_unit"] = "Source and consumer"
+    cards["C-003"]["requires"] = ["C-004"]
+    cards["C-004"]["conflicts"] = ["C-001"]
+    assert list(impossible_selections(cards)) == [
+        "Selecting C-001 would include conflicting cards C-001 and C-004"
+    ]
+    cards["C-001"]["requires"] = []
+    cards["C-001"]["related"] = [{"id": "C-002", "reason": "Read the caller"}]
+    assert list(impossible_selections(cards)) == []
+
+
+def test_reading_links_are_checked_but_allow_independent_approval(described):
+    _, current, data = described
+    first, second = data["changes"]
+    first["related"] = [{"id": second["id"], "reason": "This caller consumes the other format."}]
+    assert not validate_changes(data, current)["errors"]
+    first["related"][0]["when"] = " "
+    assert "schema" in [entry["code"] for entry in validate_changes(data, current)["errors"]]
+    first["related"][0]["when"] = "when a compressed manifest is requested"
+    assert not validate_changes(data, current)["errors"]
+    from change_review.validation import change_status
+    bound = hunk_index(current)
+    decisions = {first["id"]: {"decision": "approved", "bound_hunks": [
+        {"id": h, "content_sha256": bound[h]["content_sha256"]} for h in first["hunks"]
+    ]}}
+    assert not change_status(data, decisions, current)["violations"]
+    first["related"][0]["id"] = first["id"]
+    assert "reading-link" in [entry["code"] for entry in validate_changes(data, current)["errors"]]
+
+
+@pytest.mark.parametrize("before,after,usable", [
+    ({"available": False}, {"energy": 1.2}, False), (["absent"], [1.0], False),
+    ("1.2 ms", "4 bytes", False), ("0 GiB", "2 GiB", True),
+    ({"energy": [0, -0.1]}, {"energy": [0, 0.1]}, True), (True, True, False),
+])
+def test_quantitative_gate_needs_a_shared_observable(before, after, usable):
+    from change_review.validation import measured
+    card = {"verified": [{"evidence": {"kind": "measurement", "before": before, "after": after}}]}
+    assert measured(card) is usable
+
+
+def test_per_hunk_decisions_and_cascading_dependency_stale(repo):
+    from change_review.hunks import snapshot
+    from change_review.validation import change_status
+
+    lines = [f"v_{i} = {i}\n" for i in range(1, 91)]
+    repo.put("core.py", "".join(lines).encode())
+    repo.put("caller.py", b"use_core = 1\n")
+    base = repo.commit()
+    assert repo.cli("init", "--base", base).returncode == 0
+
+    lines[4] = "v_5 = 50\n"
+    lines[44] = "v_45 = 450\n"
+    lines[84] = "v_85 = 850\n"
+    repo.put("core.py", "".join(lines).encode())
+    repo.put("caller.py", b"use_core = 2\n")
+    snap = snapshot(repo.root, base)
+    write_json(repo.review / "hunks.json", snap)
+    core_hunks = [h for f in snap["files"] if f["path"] == "core.py" for h in f["hunks"]]
+    caller_hunk, = [h for f in snap["files"] if f["path"] == "caller.py" for h in f["hunks"]]
+    assert len(core_hunks) == 3
+
+    c1 = change("C-001", [h["id"] for h in core_hunks])
+    c2 = change("C-002", [caller_hunk["id"]])
+    c2["requires"] = ["C-001"]
+    data = {"schema_version": 2, "changes": [c1, c2]}
+    write_json(repo.review / "changes.json", data)
+
+    # Approve 2 of 3 hunks in C-001, mark 3rd as revise; approve C-002 with dependency_hunks.
+    decisions = {
+        "C-001": {
+            "decision": "pending",
+            "bound_hunks": [],
+            "hunk_decisions": {
+                core_hunks[0]["id"]: {
+                    "decision": "approved", "content_sha256": core_hunks[0]["content_sha256"],
+                    "path": "core.py", "old_path": None, "kind": "text",
+                    "old_start": core_hunks[0]["old_start"], "old_lines": core_hunks[0]["old_lines"],
+                },
+                core_hunks[1]["id"]: {
+                    "decision": "approved", "content_sha256": core_hunks[1]["content_sha256"],
+                    "path": "core.py", "old_path": None, "kind": "text",
+                    "old_start": core_hunks[1]["old_start"], "old_lines": core_hunks[1]["old_lines"],
+                },
+                core_hunks[2]["id"]: {
+                    "decision": "revise", "note": "Check edge case",
+                    "content_sha256": core_hunks[2]["content_sha256"],
+                    "path": "core.py", "old_path": None, "kind": "text",
+                    "old_start": core_hunks[2]["old_start"], "old_lines": core_hunks[2]["old_lines"],
+                },
+            },
+        },
+        "C-002": {
+            "decision": "approved",
+            "bound_hunks": [{"id": caller_hunk["id"], "content_sha256": caller_hunk["content_sha256"]}],
+            "dependency_hunks": {
+                "C-001": [{"id": h["id"], "content_sha256": h["content_sha256"]} for h in core_hunks],
+            },
+        },
+    }
+    initial = change_status(data, decisions, snap)
+    row1, row2 = initial["changes"]
+    assert row1["hunk_counts"]["approved"] == 2
+    assert row1["hunk_counts"]["revise"] == 1
+    assert row1["stale"] is False and row2["stale"] is False
+
+    # Edit hunk #2 (previously approved) and hunk #3 (revise); leave hunk #1 untouched.
+    lines[44] = "v_45 = 451\n"
+    lines[84] = "v_85 = 851\n"
+    repo.put("core.py", "".join(lines).encode())
+    snap2 = snapshot(repo.root, base)
+    after_edit = change_status(data, decisions, snap2)
+    r1, r2 = after_edit["changes"]
+    assert r1["hunk_states"][core_hunks[0]["id"]] == "approved"
+    assert r1["hunk_states"][core_hunks[1]["id"]] == "stale"
+    assert r1["hunk_states"][core_hunks[2]["id"]] == "stale"
+    assert r1["stale"] is True and r1["direct_stale"] is True
+    # Dependent C-002 is automatically raised to stale!
+    assert r2["stale"] is True and r2["stale_causes"] == ["C-001"]
+
+    # Even after C-001 is updated and re-approved, C-002 stays stale until C-002 is re-approved.
+    new_core = [h for f in snap2["files"] if f["path"] == "core.py" for h in f["hunks"]]
+    c1_rebound = change("C-001", [h["id"] for h in new_core])
+    data2 = {"schema_version": 2, "changes": [c1_rebound, c2]}
+    decisions["C-001"] = {
+        "decision": "approved",
+        "bound_hunks": [{"id": h["id"], "content_sha256": h["content_sha256"]} for h in new_core],
+    }
+    after_c1_reapproved = change_status(data2, decisions, snap2)
+    assert after_c1_reapproved["changes"][0]["stale"] is False
+    assert after_c1_reapproved["changes"][1]["stale"] is True
+    assert after_c1_reapproved["changes"][1]["stale_causes"] == ["C-001"]

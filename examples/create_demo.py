@@ -116,8 +116,11 @@ def make_cards(current):
         "alternatives": [], "no_alternatives_record": True, "requires": ["C-001"], "conflicts": [],
         "checks": [], "corrections": [], "glossary": [], "widget": None,
     }
+    for card in (first, second):
+        card["review_group"] = "요청 제한 시간"
+    second["require_reasons"] = [{"id": "C-001", "reason": "README의 3000ms 기본값은 호출자가 옵션을 생략했을 때의 반환값과 일치해야 한다."}]
     return {"schema_version": 2, "stories": [{"name": "요청 제한 시간",
-        "description": "기본 동작을 검토한 뒤 새 값을 설명하는 문서를 검토한다."}], "changes": [first, second]}
+        "description": "호출 시 적용되는 기본값과 그 값을 사용자에게 약속하는 README를 함께 읽는다."}], "changes": [first, second]}
 
 
 def create_demo(root, prepare_only=False):

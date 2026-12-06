@@ -27,19 +27,70 @@ export interface Part extends Hunk {
 }
 export interface Change {
   id: string; title: string; type: string; tier: string; story: string; tier_reason: string;
-  hunks: string[]; walkthrough: {hunk: string; role: string; before: string}[];
+  hunks: string[]; walkthrough: {hunk: string; role: string; before: string; line?: number; landmarks?: {line: number; role: string}[]}[];
   requires: string[]; conflicts: string[]; numeric_impact: string;
+  require_reasons?: {id: string; reason: string}[];
+  related?: {id: string; reason: string; when?: string}[];
+  review_group?: string;
+  release_unit?: string;
+  release_reason?: string;
+  feedback_answers?: {note_id: string; answer: string}[];
   headline: {decision: string}; problem: object; compare: {changes: string}[];
   verified: {claim: string; evidence: {kind: string; ref: string; before: unknown; after: unknown}}[];
   unverified: {cmd?: string}[]; checks: {cmd: string}[];
 }
 export interface Authored {schema_version: number; changes: Change[]; stories?: {name: string; description: string}[]}
+export interface HunkDecision {
+  decision: string; note?: string; decided_at?: string; content_sha256: string;
+  path?: string; old_path?: string | null; kind?: string; old_start?: number; old_lines?: number;
+  approved_hunk?: Part;
+}
 export interface Decision {
+  approval_contract?: {requires: string[]; peers: string[]; conflicts: string[]};
+  review_required?: boolean;
   decision: string; note: string; bound_hunks: {id: string; content_sha256: string}[];
   approved_hunks?: Part[]; overrides?: {numeric_impact_unverified: boolean};
+  hunk_decisions?: Record<string, HunkDecision>;
+  dependency_hunks?: Record<string, {id: string; content_sha256: string}[]>;
 }
 export interface Decisions {base_commit: string; decisions: Record<string, Decision>}
-export interface Match {part: Part; original: string; owner: string; ordinal: number}
+export interface LiveContext {
+  schema_version: 1;
+  updated_at: string;
+  base_commit: string;
+  active_change_id: string | null;
+  active_hunk_id: string | null;
+  active_file: string | null;
+  active_side: FeedbackSide;
+  active_line: number | null;
+  selection: {start_line: number; end_line: number; selected_text: string} | null;
+  active_card_hunks: {step: number; hunk_id: string; path: string | null; line: number | null; state: string; note: string; role: string}[];
+  open_notes: {id: string; change_id: string; hunk_id: string; path: string; side: FeedbackSide; current_line: number; outdated: boolean; kind: string; text: string}[];
+  stale_cards: {id: string; direct_stale: boolean; stale_causes: string[]}[];
+  revise_cards: {id: string; note: string; revise_hunks: string[]}[];
+}
+export type FeedbackSide = "old" | "new";
+export interface FeedbackNote {
+  id: string;
+  change_id: string;
+  hunk_id: string;
+  content_sha256: string;
+  path: string;
+  side?: FeedbackSide;
+  line: number;
+  offset?: number;
+  kind: "understood" | "question" | "revision";
+  text: string;
+  created_at: string;
+  resolved_at?: string;
+  parent_id?: string;
+  requested_id?: string;
+  requested_at?: string;
+  selection?: NonNullable<LiveContext["selection"]>;
+  anchor?: Pick<Part, "old_start" | "old_lines" | "old_path" | "path" | "kind">;
+  previousLines?: string[];
+}
+export interface Match {part: Part; original: string; owner: string; ordinal: number; line?: number}
 
 export interface EvidenceRun {
   group: string; item: number; id: string; independent: boolean; exit_code: number;
@@ -49,16 +100,21 @@ const reviewData = require("../../webview/review-data.js") as {
   parts: (snapshot?: Snapshot) => Map<string, Part>;
   reconcile: (authored: Authored, current: Snapshot | undefined, stored: Snapshot | undefined, previous: Map<string, Part>) =>
     {matches: Map<string, Match>; unclassified: Part[]};
+  guideLine: (step: Change["walkthrough"][number], current?: Part, stored?: Part) => number | undefined;
+  defaultFeedbackSide: (part: Part) => FeedbackSide;
+  feedbackPath: (part: Part, side: FeedbackSide) => string;
+  feedbackLine: (part: Part, line: number, side: FeedbackSide) => boolean;
+  feedbackLocation: (note: FeedbackNote, current?: Part, stored?: Part) => {side: FeedbackSide; currentLine: number; outdated: boolean};
   evidenceView: (change: Change, hunks: Part[], runs?: EvidenceRun[]) => {
     current: Change; verified: {item: Change["verified"][number]; history: (EvidenceRun & {state: string})[]}[];
   };
   invariantEvidence: (change: Change, hunks: Part[], runs: EvidenceRun[] | undefined, predicate: (change: Change) => unknown) => unknown;
 };
-export const {parts} = reviewData;
+export const {parts, defaultFeedbackSide, feedbackPath, feedbackLine} = reviewData;
 
 async function read<T>(file: string): Promise<T | undefined> {
   try {
-    if ((await fs.lstat(file)).isSymbolicLink()) throw Error("Review data must be a regular file: " + file);
+    if (!(await fs.lstat(file)).isFile()) throw Error("Review data must be a regular file: " + file);
     return JSON.parse(await fs.readFile(file, "utf8")) as T;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
@@ -81,15 +137,24 @@ export class Repository {
   stored?: Snapshot;
   authored: Authored = {schema_version: 2, changes: []};
   decisions: Decisions = {base_commit: "", decisions: {}};
+  notes: FeedbackNote[] = [];
   base = "";
   evidence: Record<string, EvidenceRun[]> = {};
-  presentation: {label?: string} = {};
+  presentation: {label?: string; locale?: string} = {};
+  collection = false;
   matches = new Map<string, Match>();
   unclassified: Part[] = [];
+  private recorded = new Map<string, Part>();
   private previous = new Map<string, Part>();
+  private lastLiveContextKey = "";
 
   constructor(readonly root: vscode.Uri, private readonly pythonRoot: string) {}
   get data() { return path.join(this.root.fsPath, ".change-review"); }
+  async opensOnLaunch() {
+    if (!(await this.initialized())) return false;
+    const config = await read<{presentation?: {open_on_launch?: boolean}}>(path.join(this.data, "config.json"));
+    return config?.presentation?.open_on_launch === true;
+  }
   private async safeDirectory() {
     if ((await fs.lstat(this.data)).isSymbolicLink()) throw Error(".change-review must be inside the checkout");
   }
@@ -132,6 +197,22 @@ export class Repository {
     }
   }
 
+  async reviewableFiles(files: string[]) {
+    const known = new Set(this.current?.files.flatMap(f => [f.path, f.old_path]));
+    const candidates = files.filter(file => !known.has(file));
+    const ignored = new Set<string>();
+    for (let i = 0; i < candidates.length; i += 64) {
+      try {
+        const output = await this.git(["-c", "core.quotePath=false", "check-ignore", "--", ...candidates.slice(i, i + 64)]);
+        for (const name of output.toString().split("\n")) ignored.add(name);
+      } catch (error) {
+        // Git returns 1 when no named paths are ignored. Unknown paths get a conservative rescan.
+        if ((error as {code?: number}).code !== 1) return files;
+      }
+    }
+    return files.filter(file => !ignored.has(file));
+  }
+
   async initialized() {
     return !!(await read<{base_commit: string}>(path.join(this.data, "config.json")));
   }
@@ -156,15 +237,21 @@ export class Repository {
       ["prepare", ...(base ? ["--base", base] : [])]);
   }
 
-  importCards(file: vscode.Uri) {
+  importCards(file: vscode.Uri, feedback = false, automatic = false, transitions = false) {
     if (file.scheme !== "file") throw Error("Select a local JSON file.");
     return this.handoff<{count: number; warnings: {message: string}[]}>(
-      ["import", file.fsPath]);
+      ["import", file.fsPath, ...(feedback ? ["--feedback"] : []),
+        ...(automatic ? ["--automatic"] : []), ...(transitions ? ["--accept-transitions"] : [])]);
+  }
+
+  exportFeedback(ids: string[], includeSelection = false) {
+    return this.handoff<{request: string; data: string; count: number}>(
+      ["export-feedback", ...(includeSelection ? ["--include-selection"] : []), ...ids.flatMap((id) => ["--change", id])]);
   }
 
   async load(filename?: string) {
     await this.safeDirectory();
-    const config = await read<{base_commit: string; presentation?: {label?: string}}>(path.join(this.data, "config.json"));
+    const config = await read<{base_commit: string; presentation?: {label?: string; locale?: string}; review_collection?: boolean}>(path.join(this.data, "config.json"));
     if (!config || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u.test(config.base_commit)) throw Error("Run change_review init --base <commit> first.");
     if (this.base !== config.base_commit) {
       this.previous.clear();
@@ -172,6 +259,7 @@ export class Repository {
     }
     this.base = config.base_commit;
     this.presentation = config.presentation ?? {};
+    this.collection = config.review_collection === true;
     if (!filename || !this.current) {
       this.evidence = JSON.parse(await this.cli(["evidence", "--json"])).runs;
     }
@@ -182,15 +270,17 @@ export class Repository {
     this.authored = authored ?? {schema_version: 2, changes: []};
     const stored = await read<Snapshot>(path.join(this.data, "hunks.json"));
     this.stored = stored?.base_commit === this.base ? stored : undefined;
+    this.recorded = parts(this.stored);
     this.decisions = await this.readDecisions();
+    await this.reloadFeedback();
     // --file intentionally leaves hunks.json untouched. A full unsaved
     // snapshot uses the same CLI through the internal --no-write option.
     const args = ["hunks", "--json", ...(filename && this.current ? ["--file", filename] : ["--no-write"])];
     const snapshot = JSON.parse(await this.cli(args)) as Snapshot;
     for (const [id, part] of parts(this.current)) this.previous.set(id, part);
     if (filename && this.current) {
-      const paths = new Set([filename, ...snapshot.files.flatMap((f) => [f.path, f.old_path])]);
-      snapshot.files = this.current.files.filter((f) => !paths.has(f.path) && !paths.has(f.old_path))
+      const paths = new Set([filename, ...snapshot.files.flatMap((f) => f.old_path ? [f.path, f.old_path] : [f.path])]);
+      snapshot.files = this.current.files.filter((f) => !paths.has(f.path) && (!f.old_path || !paths.has(f.old_path)))
         .concat(snapshot.files);
     }
     this.current = snapshot;
@@ -203,6 +293,59 @@ export class Repository {
       throw Error("decisions.json is not bound to the configured BASE.");
     }
     return result ?? {base_commit: this.base, decisions: {}};
+  }
+
+  private async readFeedback() {
+    const result = await read<{base_commit: string; notes: FeedbackNote[]}>(path.join(this.data, "feedback.json"));
+    if (result && (result.base_commit !== this.base || !Array.isArray(result.notes) || result.notes.some((note) =>
+      !note || typeof note.id !== "string" || typeof note.change_id !== "string" || typeof note.hunk_id !== "string" ||
+      typeof note.content_sha256 !== "string" || (note.offset !== undefined && !Number.isSafeInteger(note.offset)) ||
+      (note.side !== undefined && note.side !== "old" && note.side !== "new") ||
+      typeof note.path !== "string" || typeof note.text !== "string" || !Number.isSafeInteger(note.line) || note.line < 1 ||
+      !["question", "revision", "understood"].includes(note.kind)))) {
+      throw Error("feedback.json is not bound to the configured BASE.");
+    }
+    return result?.notes ?? [];
+  }
+
+  async reloadFeedback() { this.notes = await this.readFeedback(); }
+
+  feedbackLocation(note: FeedbackNote, current?: Part) {
+    return reviewData.feedbackLocation(note, current, this.recorded.get(note.hunk_id) ?? this.previous.get(note.hunk_id));
+  }
+
+  async saveFeedback(note: Omit<FeedbackNote, "id" | "created_at"> & {side: FeedbackSide} | string
+      | {requestId: string; noteIds: string[]}) {
+    await this.safeDirectory();
+    const lock = path.join(this.data, ".feedback.lock");
+    try { await fs.mkdir(lock); }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "EEXIST") throw Error("Another review window is writing notes. Retry after it finishes.");
+      throw error;
+    }
+    try {
+      const notes = await this.readFeedback();
+      const now = new Date().toISOString();
+      if (typeof note === "string") {
+        const target = notes.find((entry) => entry.id === note);
+        if (!target) throw Error("The feedback note is missing.");
+        target.resolved_at ??= now;
+      } else if ("requestId" in note) {
+        for (const item of notes) {
+          if (note.noteIds.includes(item.id) && !item.resolved_at && item.kind !== "understood") {
+            item.requested_id = note.requestId;
+            item.requested_at = now;
+          }
+        }
+      } else {
+        if (note.parent_id && !notes.some(n => n.id === note.parent_id && n.change_id === note.change_id)) {
+          throw Error("The parent note is no longer available.");
+        }
+        notes.push({...note, id: randomUUID(), created_at: now});
+      }
+      await write(path.join(this.data, "feedback.json"), {base_commit: this.base, notes});
+      this.notes = notes;
+    } finally { await fs.rmdir(lock); }
   }
 
   reconcile() {
@@ -219,6 +362,17 @@ export class Repository {
     return reviewData.invariantEvidence(change, this.forChange(change), this.evidence[change.id], predicate);
   }
 
+  guideLine(step: Change["walkthrough"][number]) {
+    return reviewData.guideLine(step, this.matches.get(step.hunk)?.part, this.recorded.get(step.hunk));
+  }
+
+  guideLandmarks(step: Change["walkthrough"][number]) {
+    return step.landmarks?.flatMap((landmark) => {
+      const line = this.guideLine({...step, line: landmark.line});
+      return line === undefined ? [] : [{...landmark, line}];
+    });
+  }
+
   forChange(change: Change) {
     return change.walkthrough.flatMap((step) => this.matches.get(step.hunk)?.part ?? []);
   }
@@ -232,14 +386,35 @@ export class Repository {
       throw error;
     }
     try {
+      const authored = await read<Authored>(path.join(this.data, "changes.json"));
+      if (JSON.stringify(authored) !== JSON.stringify(this.authored)) throw Error("Cards changed during review. Refresh and retry.");
       const latest = await this.readDecisions();
-      for (const id of Object.keys(updates)) {
+      const checked = new Set(Object.keys(updates));
+      for (const change of this.authored.changes) {
+        if (updates[change.id]?.decision !== "approved") continue;
+        for (const other of this.authored.changes) {
+          if (change.conflicts.includes(other.id) || other.conflicts.includes(change.id)) checked.add(other.id);
+        }
+      }
+      for (const id of checked) {
         if (JSON.stringify(latest.decisions[id]) !== JSON.stringify(expected.decisions[id])) {
           this.decisions = latest;
           throw Error(id + " was updated by another review window. Review the new decision and retry.");
         }
       }
       const next = {base_commit: this.base, decisions: {...latest.decisions, ...updates}};
+      // Keep displaced step judgements outside the active record and AI packets.
+      // The archive describes the previous state even if the final write fails.
+      const displaced = Object.fromEntries(Object.keys(updates)
+        .filter(id => updates[id].decision === "rejected" && latest.decisions[id] && latest.decisions[id].decision !== "rejected")
+        .map(id => [id, latest.decisions[id]]));
+      if (Object.keys(displaced).length) {
+        const history = path.join(this.data, "history");
+        await fs.mkdir(history, {recursive: true, mode: 0o700});
+        if (!(await fs.lstat(history)).isDirectory()) throw Error("Review history must be a local directory.");
+        await write(path.join(history, "before-rejection-" + randomUUID() + ".json"),
+          {base_commit: this.base, saved_at: new Date().toISOString(), decisions: displaced});
+      }
       await write(path.join(this.data, "decisions.json"), next);
       this.decisions = next;
     } finally {
@@ -254,7 +429,18 @@ export class Repository {
     return vscode.Uri.file(output);
   }
 
+  async writeLiveContext(context: LiveContext) {
+    if (!this.base) return;
+    await this.safeDirectory();
+    const {updated_at: _ignored, ...stable} = context;
+    const key = JSON.stringify(stable);
+    if (key === this.lastLiveContextKey) return;
+    await write(path.join(this.data, "live-context.json"), context);
+    this.lastLiveContextKey = key;
+  }
+
   async rebind() {
+    await this.safeDirectory();
     const authoredFile = path.join(this.data, "changes.json");
     const latest = await read<Authored>(authoredFile);
     if (JSON.stringify(latest) !== JSON.stringify(this.authored)) throw Error("changes.json was updated. Refresh first.");
@@ -262,23 +448,20 @@ export class Repository {
     for (const change of next.changes) {
       const alias = (id: string) => this.matches.get(id)?.part.id ?? id;
       change.hunks = change.hunks.map(alias);
-      change.walkthrough = change.walkthrough.map((step) => ({...step, hunk: alias(step.hunk)}));
+      change.walkthrough = change.walkthrough.map((step) => {
+        const hunk = alias(step.hunk);
+        const line = this.guideLine(step);
+        const landmarks = this.guideLandmarks(step);
+        return {...step, hunk, line, landmarks: landmarks?.length ? landmarks : undefined};
+      });
     }
     if (JSON.stringify(next) === JSON.stringify(this.authored)) throw Error("No unambiguous edited hunk can be rebound.");
-    // Store the pre-edit locations with any existing approvals so they survive reload.
-    const approvals: Record<string, Decision> = {};
-    const prior = parts(this.stored);
-    for (const change of this.authored.changes) {
-      const record = this.decisions.decisions[change.id];
-      if (record && !record.approved_hunks?.length) {
-        const bound = record.bound_hunks.flatMap(({id}) => prior.get(id) ?? []);
-        if (bound.length) approvals[change.id] = {...record, approved_hunks: bound};
-      }
-    }
-    if (Object.keys(approvals).length) await this.persist(approvals, this.decisions);
-    if (JSON.stringify(await read<Authored>(authoredFile)) !== JSON.stringify(latest)) throw Error("changes.json changed during rebind.");
-    await write(authoredFile, next);
-    await this.cli(["hunks", "--json"]);
-    await this.load();
+    // Use the same lock ordering, migration and rollback as a feedback import.
+    const proposal = path.join(this.data, "rebind-" + randomUUID() + ".json");
+    try {
+      await write(proposal, {previous: latest, next});
+      await this.handoff(["import", proposal, "--rebind"]);
+      await this.load();
+    } finally { await fs.rm(proposal, {force: true}); }
   }
 }

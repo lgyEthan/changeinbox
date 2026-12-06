@@ -3,7 +3,7 @@
   "displayName": "ChangeInbox",
   "publisher": "change-review-tools",
   "description": "Read why your AI changed the code and approve each change in VS Code.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "license": "MIT",
   "engines": {
     "vscode": "^1.100.0"
@@ -69,8 +69,23 @@
       },
       {
         "command": "changeReview.groupFile",
-        "title": "ChangeInbox: Group by File"
+        "title": "ChangeInbox: Group by File",
+        "icon": "$(files)"
       },
+      {
+        "command": "changeReview.groupStory",
+        "title": "ChangeInbox: Group by Topic"
+      },
+      {"command": "changeReview.groupReview", "title": "ChangeInbox: Group by Review Group"},
+      {"command": "changeReview.explainSelection", "title": "%explain%"},
+      {"command": "changeReview.reviseSelection", "title": "%revise%"},
+      {"command": "changeReview.understandSelection", "title": "%understand%"},
+      {"command": "changeReview.toggleSync", "title": "ChangeInbox: Configure AI Reply Sync"},
+      {"command": "changeReview.noteLine", "title": "ChangeInbox: Note at Current Line"},
+      {"command": "changeReview.copyAiPrompt", "title": "ChangeInbox: Copy Explanation Request"},
+      {"command": "changeReview.copyEditPrompt", "title": "ChangeInbox: Copy Code Edit Request"},
+      {"command": "changeReview.exportFeedback", "title": "ChangeInbox: Export AI Feedback"},
+      {"command": "changeReview.importFeedback", "title": "ChangeInbox: Import AI Feedback Reply"},
       {
         "command": "changeReview.groupState",
         "title": "ChangeInbox: Group by Status"
@@ -133,6 +148,13 @@
       ]
     },
     "views": {
+      "explorer": [
+        {
+          "id": "changeReview.explorer",
+          "name": "ChangeInbox · Changes",
+          "when": "changeReview.active"
+        }
+      ],
       "changeReview": [
         {
           "id": "changeReview.changes",
@@ -144,7 +166,17 @@
         }
       ]
     },
+    "submenus": [{"id": "changeReview.selection", "label": "ChangeInbox"}],
     "menus": {
+      "editor/context": [
+        {"command": "changeReview.noteLine", "when": "changeReview.active && !editorHasSelection", "group": "navigation@20"},
+        {"submenu": "changeReview.selection", "when": "changeReview.active && editorHasSelection && (resourceScheme == file || resourceScheme == change-review-base)", "group": "navigation@20"}
+      ],
+      "changeReview.selection": [
+        {"command": "changeReview.explainSelection", "group": "navigation@1"},
+        {"command": "changeReview.reviseSelection", "group": "navigation@2"},
+        {"command": "changeReview.understandSelection", "group": "navigation@3"}
+      ],
       "view/title": [
         {
           "command": "changeReview.import",
@@ -163,17 +195,28 @@
         },
         {
           "command": "changeReview.groupFile",
-          "when": "view == changeReview.changes",
+          "when": "view == changeReview.changes || view == changeReview.explorer",
           "group": "1_group@1"
         },
         {
+          "command": "changeReview.groupFile",
+          "when": "view == changeReview.explorer",
+          "group": "navigation@1"
+        },
+        {
+          "command": "changeReview.groupStory",
+          "when": "view == changeReview.changes || view == changeReview.explorer",
+          "group": "1_group@2"
+        },
+        {"command": "changeReview.groupReview", "when": "view == changeReview.changes || view == changeReview.explorer", "group": "1_group@2"},
+        {
           "command": "changeReview.groupState",
-          "when": "view == changeReview.changes",
+          "when": "view == changeReview.changes || view == changeReview.explorer",
           "group": "1_group@2"
         },
         {
           "command": "changeReview.groupType",
-          "when": "view == changeReview.changes",
+          "when": "view == changeReview.changes || view == changeReview.explorer",
           "group": "1_group@3"
         },
         {
@@ -202,6 +245,19 @@
           "default": "git",
           "scope": "machine-overridable",
           "description": "Git executable for baseline comparisons and checkout discovery."
+        },
+        "changeReview.defaultSourceView": {
+          "type": "string",
+          "enum": ["source", "diff"],
+          "default": "source",
+          "scope": "resource",
+          "description": "Initial editor view when selecting a change. The card's comparison button remembers your choice for this workspace."
+        },
+        "changeReview.autoImportAiReplies": {
+          "type": "boolean",
+          "default": false,
+          "scope": "machine",
+          "description": "Automatically import completed, request-bound feedback replies. Initial drafts and card transitions require manual import."
         }
       }
     },
@@ -210,8 +266,8 @@
         "id": "changeReview.pending.lineBackground",
         "description": "ChangeInbox pending lineBackground.",
         "defaults": {
-          "dark": "#7da8e327",
-          "light": "#275d9920",
+          "dark": "#7da8e32c",
+          "light": "#275d992c",
           "highContrast": "#7da8e327",
           "highContrastLight": "#275d9920"
         }
@@ -230,8 +286,8 @@
         "id": "changeReview.approved.lineBackground",
         "description": "ChangeInbox approved lineBackground.",
         "defaults": {
-          "dark": "#76cc8e2a",
-          "light": "#27864822",
+          "dark": "#76cc8e2c",
+          "light": "#2786482c",
           "highContrast": "#76cc8e2a",
           "highContrastLight": "#27864822"
         }
@@ -250,8 +306,8 @@
         "id": "changeReview.revise.lineBackground",
         "description": "ChangeInbox revise lineBackground.",
         "defaults": {
-          "dark": "#d9b45e2b",
-          "light": "#976e0a22",
+          "dark": "#d9b45e2c",
+          "light": "#976e0a2c",
           "highContrast": "#d9b45e2b",
           "highContrastLight": "#976e0a22"
         }
@@ -270,8 +326,8 @@
         "id": "changeReview.hold.lineBackground",
         "description": "ChangeInbox hold lineBackground.",
         "defaults": {
-          "dark": "#d9b45e2b",
-          "light": "#976e0a22",
+          "dark": "#d9b45e2c",
+          "light": "#976e0a2c",
           "highContrast": "#d9b45e2b",
           "highContrastLight": "#976e0a22"
         }
@@ -290,8 +346,8 @@
         "id": "changeReview.rejected.lineBackground",
         "description": "ChangeInbox rejected lineBackground.",
         "defaults": {
-          "dark": "#e581812b",
-          "light": "#bf343a22",
+          "dark": "#e581812c",
+          "light": "#bf343a2c",
           "highContrast": "#e581812b",
           "highContrastLight": "#bf343a22"
         }
@@ -310,8 +366,8 @@
         "id": "changeReview.stale.lineBackground",
         "description": "ChangeInbox stale lineBackground.",
         "defaults": {
-          "dark": "#ed966633",
-          "light": "#bc562a20",
+          "dark": "#ed96662c",
+          "light": "#bc562a2c",
           "highContrast": "#ed966633",
           "highContrastLight": "#bc562a20"
         }

@@ -117,12 +117,28 @@ def test_duplicate_bodies_get_distinct_ids_and_adjacent_edits_share_hunk(repo):
     file = snapshot(repo.root, base)["files"][0]
     one, two = file["hunks"]
     expected_body = b" a\n b\n c\n-old\n+new\n d\n e\n f\n"
-    assert one["id"] == "h-" + hashlib.sha256(name.encode() + expected_body).hexdigest()[:8]
-    assert two["id"] == one["id"] + "-2"
+    assert one["id"] != two["id"]
     assert one["content_sha256"] == two["content_sha256"] == hashlib.sha256(expected_body).hexdigest()
+    scoped = snapshot(repo.root, base, name)["files"][0]
+    assert [hunk["id"] for hunk in scoped["hunks"]] == [one["id"], two["id"]]
+    repo.put(name, b"start\n" + repeated + gap + repeated.replace(b"old", b"new") + b"end\n")
+    remaining, = snapshot(repo.root, base)["files"][0]["hunks"]
+    assert remaining["id"] == two["id"]
+    repo.put(name, b"start\n" + repeated.replace(b"old", b"new") + gap + repeated + b"end\n")
+    moved, = snapshot(repo.root, base)["files"][0]["hunks"]
+    assert moved["id"] == one["id"]
     repo.put(name, b"start\n" + repeated.replace(b"old\nd", b"new\nD") + gap + repeated + b"end\n")
     only = snapshot(repo.root, base)["files"][0]["hunks"]
     assert len(only) == 1 and sum(row["t"] == "+" for row in only[0]["lines"]) == 2
+
+
+def test_blanks_remain_patch_context_under_git_configuration(repo):
+    repo.git("config", "diff.suppressBlankEmpty", "true")
+    repo.put("file.txt", b"old\n\ncontext\n")
+    base = repo.commit()
+    repo.put("file.txt", b"new\n\ncontext\n")
+    hunk, = snapshot(repo.root, base)["files"][0]["hunks"]
+    assert hunk["lines"][2] == {"t": " ", "text": "", "old_no": 2, "new_no": 2}
 
 
 @pytest.mark.skipif(os.name == "nt", reason="Uses POSIX symlinks and filenames with control characters")
@@ -167,6 +183,19 @@ def test_checkout_reached_through_symlink(repo):
     selected = snapshot(link, base, name)["files"]
     assert selected[0]["status"] == "modified"
     assert selected[0]["hunks"][0]["lines"][-1]["text"] == "new"
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows filenames cannot contain newlines")
+def test_checkout_name_ending_in_newline(repo):
+    root = repo.root.parent / (repo.root.name + "\n")
+    repo.root.rename(root)
+    repo.root = root
+    repo.put("file.txt", b"old\n")
+    repo.commit()
+    repo.put("file.txt", b"new\n")
+    result = repo.cli("prepare", "--base", "HEAD", "--json")
+    assert result.returncode == 0, result.stdout or result.stderr
+    assert json.loads(result.stdout)["count"] == 1
 
 
 def test_init_hunks_json_and_saved_snapshot(repo):

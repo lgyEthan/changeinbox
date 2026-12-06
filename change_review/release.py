@@ -8,11 +8,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from .evidence import current_claims, index_evidence
+from .evidence import index_evidence, with_current_claims
 from .git import Entry, baseline, commit, git
-from .hunks import snapshot
+from .hunks import row_bytes, snapshot
 from .storage import ReviewError, json_text, read_json, write_text
-from .validation import change_status, parse_decisions, schema_errors, validate_changes
+from .validation import change_status, describe_violation, parse_decisions, schema_errors, validate_changes
 
 
 def annotations(directory):
@@ -34,28 +34,28 @@ def check_release(data, current, decisions, archive):
     result = validate_changes(data, current)
     if result["errors"]:
         raise ReviewError("; ".join(item["message"] for item in result["errors"]))
-    effective = {**data, "changes": [{**c, "verified": list(current_claims(c, current, archive.get(c["id"], [])))}
-                                    for c in data["changes"]]}
+    effective = with_current_claims(data, current, archive)
     status = change_status(effective, decisions, current)
     problems = []
     for row in status["changes"]:
         identifier = row["id"]
         if row["decision"] not in {"approved", "rejected"}:
             problems.append(f"{identifier}: {row['decision']} (choose approved or rejected)")
+        if row["stale"] and row["decision"] in {"approved", "rejected"}:
+            label = "approval" if row["decision"] == "approved" else "rejection"
+            causes = row.get("stale_causes") or []
+            suffix = f" (dependency changed: {', '.join(causes)})" if causes else ""
+            problems.append(f"{identifier}: stale {label}{suffix}")
         if row["decision"] == "approved":
-            if row["stale"]:
-                problems.append(f"{identifier}: stale approval")
+            if row["hunk_counts"]["approved"] != row["hunk_counts"]["total"]:
+                problems.append(f"{identifier}: unresolved step decisions")
             if row["numeric_impact_unverified"] and not row["numeric_override"]:
-                problems.append(f"{identifier}: missing numeric measurement and explicit override")
+                problems.append(f"{identifier}: missing numeric measurement from an archived probe. An explicit override is needed to proceed.")
     for violation in status["violations"]:
-        problems.append(f"{violation['change']}: {violation['kind']} {violation['target']}")
+        problems.append(describe_violation(violation))
     if problems:
         raise ReviewError("; ".join(problems))
     return status
-
-
-def row_bytes(row):
-    return row["text"].encode("utf-8", errors="surrogateescape") + (b"" if row.get("no_newline") else b"\n")
 
 
 def select_text(original, hunks, path):
@@ -84,6 +84,20 @@ def select_text(original, hunks, path):
 def select_entries(root, base, head, current, approved):
     entries = baseline(root, base)
     expected = baseline(root, head)
+    reviewed = entries.copy()
+    for file in current["files"]:
+        path = file["path"]
+        if file["old_path"]:
+            reviewed.pop(file["old_path"], None)
+        if file["new_mode"] == "000000":
+            reviewed.pop(path, None)
+        else:
+            reviewed[path] = Entry(file["new_mode"].encode("ascii"), file["new_oid"].encode("ascii"))
+    if reviewed != expected:
+        differing_paths = sorted(path for path in reviewed.keys() | expected.keys()
+                                 if reviewed.get(path) != expected.get(path))
+        raise ReviewError(f"Reviewed worktree bytes or mode differ from committed HEAD at {differing_paths[0]!r}")
+
     proposals = {}
     for file in current["files"]:
         path = file["path"]
@@ -93,8 +107,6 @@ def select_entries(root, base, head, current, approved):
         selection = [h for h in file["hunks"] if h["id"] in approved]
         if not selection:
             continue
-        if file["new_mode"] != "000000" and (not new or new.oid.decode() != file["new_oid"] or new.mode.decode() != file["new_mode"]):
-            raise ReviewError(f"{selection[0]['id']} {path!r}: worktree bytes or mode differ from committed HEAD")
         if len(selection) == len(file["hunks"]):
             if prior != path:
                 proposals[prior] = None
@@ -136,24 +148,21 @@ def make_tree(root, scratch, entries):
 
 
 def remote_note(root, base, current, scratch):
-    url = os.fsdecode(git(root, "remote", "get-url", "origin", allowed=(0, 2, 128))).strip()
-    if not url:
-        return ["No origin configured. Remote comparison skipped."], []
-    if not (":" in url or os.path.isabs(url)):
-        url = str((root / url).resolve())
-    env = {key: val for key, val in os.environ.items() if not key.startswith("GIT_")}
-    env.update(GIT_TERMINAL_PROMPT="0", GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
     try:
+        url = os.fsdecode(git(root, "remote", "get-url", "origin", allowed=(0, 2, 128))).removesuffix("\n")
+        if not url:
+            return ["No origin configured. Remote comparison skipped."], []
+        if not (":" in url or os.path.isabs(url)):
+            url = str((root / url).resolve())
+        env = {key: val for key, val in os.environ.items() if not key.startswith("GIT_")}
+        env.update(GIT_TERMINAL_PROMPT="0", GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
         repository = scratch / "remote"
         git(scratch, "init", "--bare", "--quiet", "--object-format=" + ("sha256" if len(base) == 64 else "sha1"),
             str(repository), env=env)
         objects = (root / os.fsdecode(git(root, "rev-parse", "--git-path", "objects").rstrip(b"\n"))).resolve()
         env["GIT_ALTERNATE_OBJECT_DIRECTORIES"] = json.dumps(str(objects), ensure_ascii=False)
-        command = ["git", "-c", "protocol.ext.allow=never", "-c", "core.hooksPath=" + str(scratch / "no-hooks"),
-                   "fetch", "--no-tags", "--no-write-fetch-head", "--", url, "HEAD:refs/heads/remote-main"]
-        fetched = subprocess.run(command, cwd=repository, env=env, timeout=30, capture_output=True, check=False)
-        if fetched.returncode:
-            return [f"Could not fetch origin's default branch (exit {fetched.returncode}). Candidate creation continued."], []
+        git(repository, "-c", "protocol.ext.allow=never", "-c", "core.hooksPath=" + str(scratch / "no-hooks"),
+            "fetch", "--no-tags", "--no-write-fetch-head", "--", url, "HEAD:refs/heads/remote-main", env=env, timeout=30)
         ahead = git(repository, "log", "--format=%h %s", base + "..refs/heads/remote-main", env=env)
         if not ahead:
             return ["Origin's default branch has no commits beyond BASE."], []
@@ -165,7 +174,7 @@ def remote_note(root, base, current, scratch):
         return ["Remote comparison failed. Candidate creation continued."], []
 
 
-def run_validation(root, entries, scratch, check, parse_command):
+def run_validation(root, entries, scratch, test_args):
     work = scratch / "candidate"
     work.mkdir()
     # Use the candidate blobs directly. Git checkout filters and hooks are
@@ -190,8 +199,8 @@ def run_validation(root, entries, scratch, check, parse_command):
     commands = []
     if any(path.endswith(".py") and e.mode in (b"100644", b"100755") for path, e in entries.items()):
         commands.append([sys.executable, "-I", "-m", "compileall", "-q", "-e", str(work), "."])
-    if check:
-        commands.append(parse_command(check))
+    if test_args:
+        commands.append(test_args)
     results = []
     for args in commands:
         try:
@@ -219,6 +228,11 @@ def stamp():
 
 
 def apply(root, directory, base, parse_command):
+    config = read_json(directory / "config.json")
+    if not isinstance(config, dict) or config.get("base_commit") != base:
+        raise ReviewError("config.json changed before apply")
+    if config.get("review_collection") is True:
+        raise ReviewError("A review collection can include overlapping changes and cannot produce a release branch.")
     head, data, decisions = records(root, directory, base)
     current = snapshot(root, base)
     status = check_release(data, current, decisions, index_evidence(directory, base))
@@ -226,10 +240,10 @@ def apply(root, directory, base, parse_command):
     rejected = {r["id"] for r in status["changes"] if r["decision"] == "rejected"}
     branch = "release-candidate-" + stamp()
     hunks = {h for c in data["changes"] if c["id"] in approved for h in c["hunks"]}
-    config = read_json(directory / "config.json")
     test = config.get("test_command")
     if test is not None and (not isinstance(test, str) or not test.strip()):
         raise ReviewError("test_command must be a nonempty command or null")
+    test_args = parse_command(test) if rejected and test else None
     with TemporaryDirectory(prefix="change-review-apply-") as temp:
         scratch = Path(temp)
         selected, expected = select_entries(root, base, head, current, hunks)
@@ -237,7 +251,7 @@ def apply(root, directory, base, parse_command):
         if not rejected and tree != make_tree(root, scratch, expected):
             raise ReviewError("All-approved tree differs from review HEAD (excluding review tooling)")
         notes, overlap = remote_note(root, base, current, scratch)
-        checks = run_validation(root, selected, scratch, test, parse_command) if rejected else []
+        checks = run_validation(root, selected, scratch, test_args) if rejected else []
         failed = any(r["exit_code"] for r in checks)
         path = report_path(directory, "apply-" + branch.removeprefix("release-candidate-") + ".md")
         lines = ["# ChangeInbox Release candidate", "", f"- BASE `{base}`", f"- Review HEAD `{head}`", f"- Candidate tree `{tree}`",
@@ -272,7 +286,11 @@ def apply(root, directory, base, parse_command):
                   f"git push origin {branch}"]
         if records(root, directory, base) != (head, data, decisions):
             raise ReviewError("Reviewed HEAD, changes or decisions changed during apply")
-        sha = git(root, "commit-tree", tree, "-p", base, "-m", f"Approved ChangeInbox changes ({len(approved)})").strip().decode()
+        if read_json(directory / "config.json") != config:
+            raise ReviewError("Review configuration changed during apply")
+        check_release(data, current, decisions, index_evidence(directory, base))
+        sha = git(root, "commit-tree", tree, "--no-gpg-sign", "-p", base,
+                  "-m", f"Approved ChangeInbox changes ({len(approved)})").strip().decode()
         lines.extend(["", f"- Local candidate `{branch}` · `{sha}`", "", "## Manual commands", "",
                       "```sh", *manual, "```"])
         write_text(path, "\n".join(lines) + "\n")
@@ -291,17 +309,28 @@ def export_revise(directory, base, current):
     locations = {h["id"]: (f["path"], h["new_start"], h["old_start"]) for f in current["files"] for h in f["hunks"]}
     lines = ["# ChangeInbox Request revision", ""]
     count = 0
+    previous = None
     for change in data["changes"]:
         record = decisions.get(change["id"], {})
-        if record.get("decision") != "revise":
+        steps = {hid: item["note"] for hid, item in (record.get("hunk_decisions") or {}).items()
+                 if item["decision"] == "revise"}
+        if record.get("decision") != "revise" and not steps:
             continue
         count += 1
-        lines.extend([f"## {change['id']} · {change['title']}", "", "### Reviewer note", "", record["note"], "", "### Change location"])
-        stored = read_json(directory / "hunks.json", optional=True) or {"files": []}
-        previous = {h["id"]: (f["path"], h["new_start"], h["old_start"]) for f in stored["files"] for h in f["hunks"]}
+        lines.extend([f"## {change['id']} · {change['title']}", "", "### Reviewer note", "", record.get("note", ""),
+                      *(f"- {hid} · {note}" for hid, note in steps.items()), "", "### Change location"])
         for step in change["walkthrough"]:
             identifier = step["hunk"]
-            location = locations.get(identifier) or previous.get(identifier)
+            if identifier not in locations and previous is None:
+                stored = read_json(directory / "hunks.json", optional=True)
+                previous = {}
+                if isinstance(stored, dict) and stored.get("base_commit") == base:
+                    try:
+                        previous = {h["id"]: (f["path"], h["new_start"], h["old_start"])
+                                    for f in stored["files"] for h in f["hunks"]}
+                    except (KeyError, TypeError):
+                        raise ReviewError("hunks.json contains invalid previous hunk locations") from None
+            location = locations.get(identifier) or (previous or {}).get(identifier)
             label = f"{location[0]} · Working tree L{location[1]} / BASE L{location[2]}" if location else "Unknown location"
             lines.append(f"- {identifier} · {label}" + (" · Earlier snapshot" if identifier not in locations else ""))
         lines.extend(["", "### Current card", "", *(f"    {line}" for line in json_text(change).splitlines()), ""])

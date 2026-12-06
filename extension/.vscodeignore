@@ -1,6 +1,8 @@
 **
 !package.json
+!package.nls*.json
 !README.md
 !LICENSE
 !review.svg
+!icons/*.png
 !dist/**

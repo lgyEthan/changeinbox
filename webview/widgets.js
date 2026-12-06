@@ -5,7 +5,7 @@
 
   function provenance(item) {
     if (item.data_kind !== "measured") return "Illustration";
-    return item.source ? `Measured using ${item.source})` : "Unverified values without a source";
+    return item.source ? `Measured using ${item.source}` : "Unverified values without a source";
   }
 
   function toggle(widget) {

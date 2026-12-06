@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "changeinbox"
-version = "0.1.0"
+version = "0.2.0"
 description = "Review AI-authored changes against a fixed Git commit"
 requires-python = ">=3.9"
 license = {file = "LICENSE"}
@@ -17,4 +17,4 @@ Repository = "https://github.com/lgyEthan/changeinbox"
 include = ["change_review"]
 
 [tool.setuptools.package-data]
-change_review = ["changes.schema.json", "authoring.md"]
+change_review = ["changes.schema.json", "SKILL.md", "references/*.json"]

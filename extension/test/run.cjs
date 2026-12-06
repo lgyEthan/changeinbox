@@ -1,5 +1,5 @@
 const {spawnSync, execFileSync} = require("node:child_process");
-const {mkdtempSync, mkdirSync, writeFileSync} = require("node:fs");
+const {mkdtempSync, mkdirSync, renameSync, writeFileSync} = require("node:fs");
 const {tmpdir} = require("node:os");
 const path = require("node:path");
 
@@ -10,6 +10,9 @@ const checkout = path.join(scratch, "checkout");
 const data = path.join(scratch, "profile");
 const extension = path.resolve(__dirname, "..");
 const python = process.env.CHANGE_REVIEW_TEST_PYTHON || "python";
+const keyboard = process.env.CHANGE_REVIEW_TEST_KEYBOARD === "1";
+const feedbackSides = process.env.CHANGE_REVIEW_TEST_NOTE_SIDES === "1";
+const debug = keyboard || feedbackSides;
 const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_CONFIG_/u.test(name)));
 const git = (...args) => execFileSync("git", args, {cwd: checkout, env, encoding: "utf8"}).trim();
 mkdirSync(path.join(data, "User"), {recursive: true});
@@ -20,23 +23,38 @@ if (process.env.CHANGE_REVIEW_TEST_DEMO === "1") {
   git("init", "-qb", "trunk");
   git("config", "user.name", "Review Integration");
   git("config", "user.email", "test@example.invalid");
-  writeFileSync(path.join(checkout, "src/api.mjs"), "export const getPath = () => '/v1/tasks';\n");
+  const body = Array.from({length: 180}, (_, index) => `// Route guidance ${index + 1}`).join("\n");
+  const source = (version, timeout) => `export const getPath = () => '/${version}/tasks';\n${body}\nexport const timeout = ${timeout};\n`;
+  writeFileSync(path.join(checkout, "src/api.mjs"), source("v1", 1000));
+  if (feedbackSides) writeFileSync(path.join(checkout, "src/old-route.mjs"), source("v1", 1000));
   writeFileSync(path.join(checkout, "README.md"), "# Local service\n");
+  writeFileSync(path.join(checkout, "client.env"), "TASK_ROUTE=v1\n");
   git("add", ".");
   git("commit", "-qm", "Before edit");
-  writeFileSync(path.join(checkout, "src/api.mjs"), "export const getPath = () => '/v2/tasks';\n");
+  writeFileSync(path.join(checkout, "src/api.mjs"), source("v2", 3000));
+  if (feedbackSides) {
+    renameSync(path.join(checkout, "src/old-route.mjs"), path.join(checkout, "src/renamed-route.mjs"));
+    writeFileSync(path.join(checkout, "src/renamed-route.mjs"), "// inserted before the edit\n" + source("v1", 2000));
+  }
   writeFileSync(path.join(checkout, "README.md"), "# Local service\n\nUse the new endpoint.\n");
+  writeFileSync(path.join(checkout, "client.env"), "TASK_ROUTE=v2\n");
 }
 writeFileSync(path.join(data, "User", "settings.json"), JSON.stringify({
   "workbench.startupEditor": "none", "window.restoreWindows": "none", "update.mode": "none",
   "extensions.autoUpdate": false, "extensions.autoCheckUpdates": false, "telemetry.telemetryLevel": "off",
   "security.workspace.trust.enabled": false, "git.autofetch": false, "changeReview.python": python,
+  "diffEditor.hideUnchangedRegions.enabled": false,
+  ...(feedbackSides ? {"diffEditor.renderSideBySide": true, "diffEditor.useInlineViewWhenSpaceIsLimited": false} : {}),
 }));
 const result = spawnSync(exe, [
   checkout, "--user-data-dir", data, "--extensions-dir", path.join(scratch, "extensions"),
+  ...(debug ? ["--remote-debugging-port=0", "--remote-debugging-address=127.0.0.1"] : []),
   "--skip-welcome", "--skip-release-notes", "--disable-updates", "--disable-telemetry", "--disable-workspace-trust",
-  "--extensionDevelopmentPath=" + extension, "--extensionTestsPath=" + path.join(__dirname, "suite.cjs"),
-], {env: {...env, CHANGE_REVIEW_TEST_PYTHON: python}, timeout: 120000, stdio: "inherit"});
+  "--extensionDevelopmentPath=" + extension,
+  "--extensionTestsPath=" + path.join(__dirname, feedbackSides ? "feedback-sides.cjs" : "suite.cjs"),
+], {env: {...env, CHANGE_REVIEW_TEST_PYTHON: python,
+  ...(debug ? {CHANGE_REVIEW_TEST_PROFILE: data} : {}),
+}, timeout: 300000, stdio: "inherit"});
 if (result.error) console.error(result.error);
 console.log("Integration profile:", scratch);
 process.exit(result.status ?? 1);

@@ -1,6 +1,8 @@
 (function (root) {
   "use strict";
 
+  const {equalResults} = typeof module === "object" && module.exports ? require("./model.js") : root.ReviewModel;
+
   function parts(snapshot) {
     const result = new Map();
     for (const file of snapshot?.files ?? []) {
@@ -44,6 +46,83 @@
     return {matches, unclassified};
   }
 
+  function guideLine(step, current, stored) {
+    if (!current || step.hunk !== current.id || !Number.isSafeInteger(step.line)) return;
+    const deleted = current.new_mode === "000000";
+    const start = deleted ? "old_start" : "new_start";
+    const side = deleted ? "old_no" : "new_no";
+    const line = stored ? step.line + current[start] - stored[start] : step.line;
+    return current.lines.some((row) => row[side] === line) ? line : undefined;
+  }
+
+  function diffTargets(hunk, lines, original) {
+    const authored = hunk.new_mode === "000000" ? "old_no" : "new_no";
+    const visible = original ? "old_no" : "new_no";
+    const targets = new Set(lines);
+    const anchors = [];
+    const edits = [];
+    const start = Math.max(1, original ? hunk.old_start : hunk.new_start);
+    const rows = hunk.lines;
+    for (let index = 0; index < rows.length;) {
+      const row = rows[index];
+      if (row.t === " ") {
+        if (targets.has(row[authored]) && row[visible] != null) {
+          anchors.push({line: row[visible], sourceLine: row[authored]});
+        }
+        index += 1;
+        continue;
+      }
+      let end = index + 1;
+      while (end < rows.length && rows[end].t !== " ") end += 1;
+      const block = rows.slice(index, end);
+      const display = block.flatMap((item) => item[visible] == null ? [] : [item[visible]]);
+      const source = block.flatMap((item) => item[authored] == null ? [] : [item[authored]]);
+      // A wholly added/deleted block is aligned to a spacer on the opposite
+      // side. Use the adjacent context line to recognize its boundary.
+      const boundary = rows[end]?.[visible] ?? rows[index - 1]?.[visible] ?? start;
+      for (const line of display.length ? display : [boundary]) edits.push({line});
+      for (const [offset, sourceLine] of source.entries()) {
+        if (targets.has(sourceLine)) {
+          anchors.push({line: display[offset] ?? display.at(-1) ?? boundary, sourceLine});
+        }
+      }
+      index = end;
+    }
+    if (!edits.length) edits.push({line: start});
+    return {anchors, edits};
+  }
+
+  function defaultFeedbackSide(part) {
+    return part?.new_mode === "000000" ? "old" : "new";
+  }
+
+  function feedbackPath(part, side) {
+    return side === "old" ? part.old_path ?? part.path : part.path;
+  }
+
+  function feedbackLine(part, line, side) {
+    return part.lines.some((row) => row[side === "old" ? "old_no" : "new_no"] === line);
+  }
+
+  function feedbackLocation(note, current, stored) {
+    const side = note.side ?? defaultFeedbackSide(stored ?? current);
+    const line = current && note.offset !== undefined ? current[side + "_start"] + note.offset : note.line;
+    const valid = current && current.id === note.hunk_id && current.content_sha256 === note.content_sha256
+      && feedbackPath(current, side) === note.path && feedbackLine(current, line, side);
+    return {side, currentLine: valid ? line : note.line, outdated: !valid};
+  }
+
+  function jsonOutput(run) {
+    if (run.stdout_utf8 === false) return;
+    try {
+      const result = JSON.parse(run.stdout, (key, value) => {
+        if (typeof value === "number" && !Number.isFinite(value)) throw Error("Non-finite JSON value");
+        return value;
+      });
+      if (result && typeof result === "object" && !Array.isArray(result)) return result;
+    } catch { /* A probe can produce ordinary text. */ }
+  }
+
   function evidenceView(change, hunks, runs = []) {
     const active = new Map(hunks.map((part) => [part.id, part.content_sha256]));
     const byItem = (group) => change[group].map((item, index) => {
@@ -51,14 +130,25 @@
       const history = runs.filter((run) => run.group === group && run.item === index + 1)
         .map((run) => {
           const bindings = Object.entries(run.hunks ?? {});
-          const current = run.command === command && run.input_unchanged === true
+          const current = run.command === command
             && bindings.length === change.hunks.length && active.size === bindings.length
             && change.hunks.every((id) => active.has(id))
             && bindings.every(([id, sha]) => active.get(id) === sha);
-          return {...run, state: !current ? "stale" : run.exit_code === 0 ? "current" : "failed"};
+          if (!current) return {...run, state: "stale"};
+          if (run.input_unchanged !== true) return {...run, state: "invalid"};
+          if (run.exit_code !== 0) return {...run, state: "failed"};
+          if (group === "verified" && item.evidence.kind === "measurement") {
+            const outputs = jsonOutput(run);
+            const keys = ["before", "after"];
+            const matches = outputs && keys.every((key) => Object.hasOwn(outputs, key) && equalResults(outputs[key], item.evidence[key]));
+            if (!matches) {
+              return {...run, state: "mismatch"};
+            }
+          }
+          return {...run, state: "current"};
         });
       const last = history.findLast((run) => run.state !== "stale");
-      return {item, history, proof: last?.state === "current" ? last : undefined};
+      return {item, history, last, proof: last?.state === "current" ? last : undefined};
     });
     const verified = byItem("verified");
     return {verified, unverified: byItem("unverified"),
@@ -69,9 +159,7 @@
     const audit = evidenceView(change, hunks, runs);
     for (const row of audit.verified) {
       if (!row.proof?.independent) continue;
-      let outputs;
-      try { outputs = JSON.parse(row.proof.stdout); }
-      catch { continue; }
+      const outputs = jsonOutput(row.proof);
       if (!outputs || !Object.hasOwn(outputs, "before") || !Object.hasOwn(outputs, "after")) continue;
       const recorded = row.item.evidence;
       // All three comparisons reuse the model's deep result equality.
@@ -84,7 +172,7 @@
     return null;
   }
 
-  const api = {parts, reconcile, evidenceView, invariantEvidence};
+  const api = {parts, reconcile, guideLine, diffTargets, defaultFeedbackSide, feedbackPath, feedbackLine, feedbackLocation, evidenceView, invariantEvidence};
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.ReviewData = api;
 })(globalThis);

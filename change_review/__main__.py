@@ -8,13 +8,14 @@ import sys
 from pathlib import Path
 
 from . import __version__
+from .feedback import export_feedback, import_feedback
 from .git import commit, relative_file, top_level
-from .handoff import import_cards, prepare, validate_input
+from .handoff import card_lock, import_cards, prepare, save_snapshot, validate_input
 from .hunks import hunk_index, snapshot
 from .release import annotations, apply as apply_release, export_revise
-from .evidence import capture, current_claims, index_evidence
-from .storage import ReviewError, json_text, read_json, review_directory, write_json, write_text
-from .validation import change_status, parse_decisions, schema_errors, validate_changes
+from .evidence import capture, index_evidence, with_current_claims
+from .storage import ReviewError, is_collection, json_text, read_json, review_directory, write_json, write_text
+from .validation import change_status, describe_violation, parse_decisions, schema_errors, validate_changes
 
 
 def initialize(root, directory, base_name):
@@ -40,6 +41,8 @@ def read_base(directory):
 
 
 def check_arguments(command):
+    if re.search(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]", command):
+        raise ReviewError("A check must be a single-line command")
     try:
         argv = shlex.split(command, posix=True)
     except ValueError as error:
@@ -86,9 +89,13 @@ def run_checks(root, changes):
         try:
             result = subprocess.run(
                 argv, cwd=root, stdin=subprocess.DEVNULL, capture_output=True,
-                text=True, encoding="utf-8", errors="replace", check=False,
+                text=True, encoding="utf-8", errors="replace", timeout=600, check=False,
             )
             code, stdout, stderr = result.returncode, result.stdout, result.stderr
+        except subprocess.TimeoutExpired as error:
+            code = 124
+            stdout = (error.stdout or b"").decode("utf-8", errors="replace")
+            stderr = (error.stderr or b"").decode("utf-8", errors="replace") + "\nCheck timed out after 600 seconds.\n"
         except OSError as error:
             code, stdout, stderr = 127, "", str(error)
         results.append({
@@ -101,9 +108,11 @@ def run_checks(root, changes):
 def validate(root, directory, current, execute):
     data = read_json(directory / "changes.json")
     stored = read_json(directory / "hunks.json")
-    report = validate_changes(data, current)
-    expected_snapshot = {key: current[key] for key in ("tool_version", "base_commit", "files")}
-    if not isinstance(stored, dict) or any(stored.get(key) != value for key, value in expected_snapshot.items()):
+    report = validate_changes(data, current, collection=is_collection(directory))
+    expected_snapshot = {key: current[key] for key in ("base_commit", "files")}
+    if (not isinstance(stored, dict) or stored.get("tool_version") not in ("0.1.8", "0.1.9", __version__)
+            or stored.get("snapshot_version", 1) != 1
+            or any(stored.get(key) != value for key, value in expected_snapshot.items())):
         report["errors"].insert(0, {
             "code": "hunks-snapshot-outdated",
             "message": "hunks.json differs from the worktree comparison; regenerate it with 'change_review hunks'",
@@ -131,8 +140,7 @@ def status(directory, base, current):
         raise ReviewError("changes.json: " + "; ".join(errors))
     decisions = parse_decisions(read_json(directory / "decisions.json", optional=True), base)
     archives = index_evidence(directory, base)
-    effective = {**data, "changes": [{**c, "verified": list(current_claims(c, current, archives.get(c["id"], [])))}
-                                    for c in data["changes"]]}
+    effective = with_current_claims(data, current, archives)
     return change_status(effective, decisions, current)
 
 
@@ -147,12 +155,22 @@ def print_result(command, result):
     elif command == "prepare":
         print(f"Prepared {result['count']} hunk(s) for an external AI")
         print(f"Request: {result['request']}")
-    elif command in ("validate", "import"):
+    elif command == "export-feedback":
+        print(f"Exported {result['count']} line note(s)\nRequest: {result['request']}\nData: {result['data']}\nSkill: {result['skill']}")
+    elif command in ("validate", "validate-reply", "import"):
+        if command == "validate-reply":
+            print("Preview only. No review files changed.")
+            if result.get("manual_required"):
+                print("Manual review required for card transitions or out-of-scope updates.")
         if command == "import" and result["ok"]:
             print(f"Imported {result['count']} review card(s)")
         for level in ("errors", "warnings"):
             for issue in result[level]:
                 print(f"{level[:-1].upper()} [{issue['code']}] {issue['message']}")
+        for item in result.get("evidence_capture", {}).get("unavailable", []):
+            print(f"Evidence {item['change']} #{item['item']} cannot be captured locally: {item['reason']}")
+        if result.get("unresolved_source_changes"):
+            print("Other source changes still need review.")
         for check in result["checks"]:
             print(f"{check['change']} {check['label']}: exit {check['exit_code']}")
             for output in (check["stdout"], check["stderr"]):
@@ -181,14 +199,18 @@ def print_result(command, result):
     elif command == "evidence":
         print(json_text(result))
     else:
-        print(f"{'CHANGE':<8} {'DECISION':<10} {'STALE':<6} TITLE")
+        print(f"{'CHANGE':<8} {'DECISION':<10} {'STALE':<6} {'HUNKS':<10} TITLE")
         for row in result["changes"]:
             stale = "yes" if row["stale"] else "no"
-            print(f"{row['id']:<8} {row['decision']:<10} {stale:<6} {row['title']}")
+            hc = row.get("hunk_counts", {})
+            hunks_label = f"{hc.get('approved', 0)}/{hc.get('total', 0)}" if hc else "-"
+            causes = row.get("stale_causes") or []
+            suffix = f" [via {', '.join(causes)}]" if causes else ""
+            print(f"{row['id']:<8} {row['decision']:<10} {stale:<6} {hunks_label:<10} {row['title']}{suffix}")
         print(" · ".join(f"{name} {count}" for name, count in result["counts"].items()))
         print(f"Unclassified hunks: {len(result['unclassified'])}")
         for violation in result["violations"]:
-            print(f"{violation['change']} {violation['kind']} {violation['target']}")
+            print(describe_violation(violation))
 
 
 def main(argv=None):
@@ -203,20 +225,30 @@ def main(argv=None):
     validation = commands.add_parser("validate", help="check explanations and hunk ownership")
     validation.add_argument("--input", type=Path, help="validate an external response without installing it")
     validation.add_argument("--run-checks", action="store_true", help="display and confirm check commands before running them")
+    preview = commands.add_parser("validate-reply", help="check a feedback merge without writing review data")
+    preview.add_argument("input", type=Path)
     dashboard = commands.add_parser("status", help="show decisions and current stale hunks")
     release = commands.add_parser("apply", help="create a local release candidate from approved hunks")
     revisions = commands.add_parser("export-revise", help="export requested revisions as Markdown")
+    feedback = commands.add_parser("export-feedback", help="export reviewer notes and current card context for AI")
+    feedback.add_argument("--include-selection", action="store_true", help="attach only a selection inside a requested hunk")
+    feedback.add_argument("--change", action="append", default=[], help="include this change ID, repeat for a group")
     probe = commands.add_parser("probe", help="run one authored Python probe and archive its raw result")
     probe.add_argument("id", metavar="C-ID")
     probe.add_argument("group", choices=("verified", "unverified"))
     probe.add_argument("item", type=int, help="1-based item number")
+    probe.add_argument("--input", type=Path, help="capture an item in a validated draft without installing its cards")
     probe.add_argument("--independent", action="store_true", help="attest that the probe uses an independent expectation")
     logs = commands.add_parser("evidence", help="read archived probe results")
     handoff = commands.add_parser("prepare", help="export local review input and instructions for an external AI")
     handoff.add_argument("--base", help="initialize with this ref, default HEAD on a fresh checkout")
     ingest = commands.add_parser("import", help="validate and install a returned changes.json")
     ingest.add_argument("input", type=Path)
-    for command in (init, hunks, validation, dashboard, release, revisions, probe, logs, handoff, ingest):
+    ingest.add_argument("--rebind", action="store_true", help=argparse.SUPPRESS)
+    ingest.add_argument("--automatic", action="store_true", help=argparse.SUPPRESS)
+    ingest.add_argument("--accept-transitions", action="store_true", help="confirm card splits, merges or retirement")
+    ingest.add_argument("--feedback", action="store_true", help="merge revised cards and answers into the existing review")
+    for command in (init, hunks, validation, preview, dashboard, release, revisions, feedback, probe, logs, handoff, ingest):
         command.add_argument("--json", action="store_true", help="emit JSON")
     args = parser.parse_args(argv)
     try:
@@ -232,7 +264,15 @@ def main(argv=None):
             result = {"runs": index_evidence(directory, read_base(directory))}
         elif args.command == "probe":
             base = read_base(directory)
-            change = next((c for c in annotations(directory)["changes"] if c["id"] == args.id), None)
+            before = None
+            if args.input:
+                before = snapshot(root, base)
+                cards, report = validate_input(args.input, before, collection=is_collection(directory))
+                if not report["ok"]:
+                    raise ReviewError("Invalid draft: " + "; ".join(issue["message"] for issue in report["errors"]))
+            else:
+                cards = annotations(directory)
+            change = next((c for c in cards["changes"] if c["id"] == args.id), None)
             if change is None:
                 raise ReviewError("Unknown change " + args.id)
 
@@ -241,24 +281,36 @@ def main(argv=None):
                 if sys.stdin.readline().strip().lower() not in ("y", "yes"):
                     raise ReviewError("Probe was not confirmed")
 
-            result = capture(root, directory, base, change, args.group, args.item, args.independent, confirm)
+            result = capture(root, directory, base, change, args.group, args.item, args.independent, confirm, before=before)
             result["ok"] = result["exit_code"] == 0 and result["input_unchanged"]
         elif args.command == "apply":
-            result = apply_release(root, directory, read_base(directory), check_arguments)
+            with card_lock(directory):
+                result = apply_release(root, directory, read_base(directory), check_arguments)
         else:
             base = read_base(directory)
             filename = relative_file(root, args.file) if args.command == "hunks" and args.file else None
             current = snapshot(root, base, filename)
             if args.command == "hunks":
                 if filename is None and not args.no_write:
-                    write_json(directory / "hunks.json", current)
+                    save_snapshot(directory, current)
                 result = current
             elif args.command == "validate":
                 if args.input and args.run_checks:
                     raise ReviewError("--input validates an AI response without running commands")
-                result = validate_input(args.input, current)[1] if args.input else validate(root, directory, current, args.run_checks)
+                result = (validate_input(args.input, current, collection=is_collection(directory), root=root)[1]
+                          if args.input else validate(root, directory, current, args.run_checks))
+            elif args.command == "validate-reply":
+                result = import_feedback(directory, args.input, current, dry_run=True)
             elif args.command == "import":
-                result = import_cards(directory, args.input, current)
+                if args.feedback:
+                    result = import_feedback(directory, args.input, current, automatic=args.automatic,
+                                             accept_transitions=args.accept_transitions)
+                elif args.automatic or args.accept_transitions:
+                    raise ReviewError("These options require --feedback")
+                else:
+                    result = import_cards(directory, args.input, current, rebind=args.rebind)
+            elif args.command == "export-feedback":
+                result = export_feedback(directory, current, args.change, include_selection=args.include_selection)
             elif args.command == "export-revise":
                 result = export_revise(directory, base, current)
             else:

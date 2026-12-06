@@ -6,6 +6,10 @@ const project = path.resolve(__dirname, "..");
 const dist = path.join(__dirname, "dist");
 async function build() {
   await fs.mkdir(dist, {recursive: true});
+  // These two directories contain only vendored build outputs. Start fresh
+  // so a removed instruction file cannot survive into an updated VSIX.
+  await Promise.all(["python", "skills"].map((name) =>
+    fs.rm(path.join(dist, name), {recursive: true, force: true})));
   const sources = ["webview/model.js", "webview/expression.js", "webview/dom.js", "webview/widgets.js",
     "webview/card.js", "webview/review-data.js", "webview/map.js"];
   const webview = await Promise.all(sources.map((file) => fs.readFile(path.join(project, file), "utf8")));
@@ -28,7 +32,11 @@ async function build() {
     fs.cp(path.join(project, ".agents", "skills", "changeinbox"), path.join(dist, "skills", "changeinbox"), {recursive: true}),
     fs.cp(path.join(project, "change_review"), path.join(dist, "python", "change_review"), {
       recursive: true, filter: (file) => !file.includes("__pycache__"),
-    }),
+    }).then(() => fs.copyFile(
+      path.join(project, ".agents", "skills", "changeinbox", "SKILL.md"),
+      path.join(dist, "python", "change_review", "SKILL.md"),
+    )).then(() => fs.cp(path.join(project, ".agents", "skills", "changeinbox", "references"),
+      path.join(dist, "python", "change_review", "references"), {recursive:true})),
   ]);
 }
 build().catch((error) => { console.error(error); process.exitCode = 1; });

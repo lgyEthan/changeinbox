@@ -20,11 +20,11 @@ def reserved(path):
     return path.split("/", 1)[0] in RESERVED
 
 
-def git(root, *args, data=None, env=None, allowed=(0,)):
+def git(root, *args, data=None, env=None, allowed=(0,), timeout=None):
     command = [os.environ.get("CHANGE_REVIEW_GIT", "git"), "--no-optional-locks", "-c", "core.fsmonitor=false", *args]
     result = subprocess.run(
         command, cwd=root, input=data, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-        env=env, check=False,
+        env=env, timeout=timeout, check=False,
     )
     if result.returncode not in allowed:
         reason = os.fsdecode(result.stderr).strip() or f"exit {result.returncode}"
@@ -33,7 +33,7 @@ def git(root, *args, data=None, env=None, allowed=(0,)):
 
 
 def top_level(cwd):
-    return Path(os.fsdecode(git(cwd, "rev-parse", "--show-toplevel").rstrip(b"\n"))).resolve()
+    return Path(os.fsdecode(git(cwd, "rev-parse", "--show-toplevel").removesuffix(b"\n"))).resolve()
 
 
 def commit(root, name):
@@ -68,6 +68,27 @@ def baseline(root, base):
             if not reserved(path):
                 entries[path] = Entry(mode, oid)
     return entries
+
+
+def read_blobs(root, identifiers):
+    if not identifiers:
+        return {}
+    ordered = sorted(identifiers)
+    response = git(root, "cat-file", "--batch", data="".join(oid + "\n" for oid in ordered).encode("ascii"))
+    result = {}
+    start = 0
+    for oid in ordered:
+        header_end = response.find(b"\n", start)
+        fields = response[start:header_end].split() if header_end != -1 else []
+        if len(fields) != 3 or fields[:2] != [oid.encode("ascii"), b"blob"] or not fields[2].isdigit():
+            raise ReviewError(f"Could not read BASE blob {oid}")
+        start = header_end + 1
+        end = start + int(fields[2])
+        if response[end:end + 1] != b"\n":
+            raise ReviewError(f"Incomplete BASE blob {oid}")
+        result[oid] = response[start:end]
+        start = end + 1
+    return result
 
 
 def worktree_files(root):
@@ -216,7 +237,7 @@ def compare_worktree(root, base, filename=None):
             git(root, "update-index", "-z", "--index-info", data=b"".join(removed + added), env=env)
         tree = git(root, "write-tree", env=env).strip().decode("ascii")
         return git(
-            root, "diff", "--raw", "-z", "--no-abbrev", "--binary", "--full-index",
+            root, "-c", "diff.suppressBlankEmpty=false", "diff", "--raw", "-z", "--no-abbrev", "--binary", "--full-index",
             "--find-renames=50%", "-l0", "--no-ext-diff", "--no-textconv", "--no-color",
             "--no-color-moved", "--no-relative", "--no-indent-heuristic", "--diff-algorithm=myers",
             "--unified=3", "--inter-hunk-context=0", "--src-prefix=a/", "--dst-prefix=b/",

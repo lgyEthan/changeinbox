@@ -13,7 +13,7 @@
 .map-columns > div { min-width: 0; }
 .map-block { border-top: 1px solid var(--review-border); padding: 10px 0; }
 .review-map .map-order { list-style: none; padding: 0; }
-.map-order li + li, .story-row + .story-row { border-top: 1px solid var(--workspace-divider); }
+.map-order li + li, .story-row + .story-row { border-top: 1px solid var(--review-border); }
 .review-map .map-entry { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; padding: 7px 2px; width: 100%; text-align: left; border: 0; border-radius: 0; background: transparent; }
 .map-number { font: 12px/1.7 var(--review-mono); color: var(--review-muted); }
 .map-entry-heading { display: flex; flex-wrap: wrap; gap: 3px 7px; align-items: baseline; }

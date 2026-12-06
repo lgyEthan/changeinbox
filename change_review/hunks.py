@@ -6,7 +6,7 @@ import re
 from collections import Counter
 
 from . import __version__
-from .git import compare_worktree
+from .git import compare_worktree, read_blobs
 from .storage import ReviewError, now
 
 
@@ -87,6 +87,25 @@ def text_hunk(patch):
     }, body)
 
 
+def row_bytes(row):
+    return row["text"].encode("utf-8", errors="surrogateescape") + (b"" if row.get("no_newline") else b"\n")
+
+
+def repeated_context(hunk, baseline):
+    context = b"".join(row_bytes(row) for row in hunk["lines"] if row["t"] != "+")
+    if not context.endswith(b"\n"):
+        return False
+    position = baseline.find(context)
+    seen = False
+    while position != -1:
+        if position == 0 or baseline[position - 1:position] == b"\n":
+            if seen:
+                return True
+            seen = True
+        position = baseline.find(context, position + 1)
+    return False
+
+
 def file_hunks(file, blocks):
     binary = any(b"\nGIT binary patch\n" in block for block in blocks)
     file["binary"] = binary
@@ -116,7 +135,7 @@ def file_hunks(file, blocks):
         yield text_hunk(patch)
 
 
-def parse_diff(stream, filename=None):
+def parse_diff(stream, filename=None, *, root=None):
     if not stream:
         return []
     raw, delimiter, patch = stream.partition(b"\0\0")
@@ -124,8 +143,9 @@ def parse_diff(stream, filename=None):
         raise ReviewError("Git did not separate file records and patch output")
     blocks = patch_blocks(patch, BLOCK_START)
     files = []
-    collisions = Counter()
-    file_index = number = 0
+    selected = []
+    base_oids = set()
+    file_index = 0
     for file in raw_files(raw):
         count = 2 if file["type_change"] else 1
         current = blocks[file_index:file_index + count]
@@ -134,12 +154,30 @@ def parse_diff(stream, filename=None):
         file_index += count
         if filename is not None and filename not in (file["path"], file["old_path"]):
             continue
-        file["hunks"] = []
         file["patch_base64"] = base64.b64encode(b"".join(current)).decode("ascii")
-        for hunk, body in file_hunks(file, current):
+        parts = list(file_hunks(file, current))
+        if file["old_mode"] not in ("000000", "160000") and any(hunk["kind"] == "text" for hunk, _ in parts):
+            base_oids.add(file["old_oid"])
+        selected.append((file, parts))
+    if file_index != len(blocks):
+        raise ReviewError("Git returned patch blocks without file records")
+
+    old_blobs = read_blobs(root, base_oids) if root is not None else {}
+    collisions = Counter()
+    number = 0
+    for file, parts in selected:
+        file["hunks"] = []
+        repeats = Counter(body for _, body in parts)
+        path = file["path"].encode("utf-8", errors="surrogateescape")
+        baseline = old_blobs.get(file["old_oid"], b"")
+        for hunk, body in parts:
             number += 1
-            path = file["path"].encode("utf-8", errors="surrogateescape")
-            key = "h-" + hashlib.sha256(path + body).hexdigest()[:8]
+            identity = path + body
+            if repeats[body] > 1 or repeated_context(hunk, baseline):
+                # Anchor an ambiguous patch before any decision can move to a
+                # different occurrence of the same BASE context.
+                identity += b"\0" + str(hunk["old_start"]).encode("ascii")
+            key = "h-" + hashlib.sha256(identity).hexdigest()[:8]
             collisions[key] += 1
             hunk.update({
                 "id": key if collisions[key] == 1 else f"{key}-{collisions[key]}",
@@ -148,15 +186,13 @@ def parse_diff(stream, filename=None):
             })
             file["hunks"].append(hunk)
         files.append(file)
-    if file_index != len(blocks):
-        raise ReviewError("Git returned patch blocks without file records")
     return files
 
 
 def snapshot(root, base, filename=None):
     return {
-        "tool_version": __version__, "base_commit": base, "generated_at": now(),
-        "files": parse_diff(compare_worktree(root, base, filename), filename),
+        "tool_version": __version__, "snapshot_version": 1, "base_commit": base, "generated_at": now(),
+        "files": parse_diff(compare_worktree(root, base, filename), filename, root=root),
     }
 
 
