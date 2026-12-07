@@ -1,0 +1,106 @@
+{
+  "id": "C-001",
+  "title": "Why did CoTPP stay still when CO bound?",
+  "type": "behavior",
+  "numeric_impact": "confirmed",
+  "compat_path": null,
+  "hunks": [
+    "h-d89a48c0"
+  ],
+  "tier": "A",
+  "tier_reason": "The default constraint changes at both endpoints and along the path.",
+  "story": "CO binding to CoTPP on Cu(111)",
+  "headline": {
+    "changed": "Only CO could move. The old constraint froze the molecule beneath it along with the copper.",
+    "impact": "With only Cu fixed, the central Co rises 0.431 Å as CO binds in this model.",
+    "decision": "Should CoTPP relax during binding while all 300 Cu atoms stay fixed?"
+  },
+  "problem": {
+    "basis": "measured",
+    "as_is": "FixAtoms zeroed the forces on all but the last two atoms. FIRE saw zero force on Co even though the model still pulled it upward.",
+    "solution": "Select Cu by element in setup() so CoTPP can relax at the endpoint and along the NEB path.",
+    "trigger_example": {
+      "input": "Same CO path above CoTPP on Cu(111)",
+      "old_result": "Co force 0.891 eV/Å before constraints, zero after. No lift.",
+      "new_result": "Co force 0.000126 eV/Å either way. Lift +0.431 Å."
+    },
+    "no_example_reason": null
+  },
+  "walkthrough": [
+    {
+      "hunk": "h-d89a48c0",
+      "line": 12,
+      "role": "Keep Cu fixed and free CoTPP in every image, including both endpoints.",
+      "before": "Only the final two atoms, C and O, were free to move.",
+      "landmarks": [
+        {
+          "line": 13,
+          "role": "Both runs use the same force model."
+        }
+      ]
+    }
+  ],
+  "compare": [
+    {
+      "item": "Cu displacement along the path",
+      "before": "300 fixed, 0 Å",
+      "after": "300 fixed, 0 Å",
+      "changes": "no"
+    },
+    {
+      "item": "Co lift from the start",
+      "before": "0 Å",
+      "after": "+0.431 Å",
+      "changes": "yes"
+    },
+    {
+      "item": "Co to carbon, start → end",
+      "before": "6.287 → 1.886 Å",
+      "after": "6.287 → 1.879 Å",
+      "changes": "yes"
+    }
+  ],
+  "verified": [
+    {
+      "claim": "Both runs met the 0.005 eV/Å NEB tolerance. The probe also compared the raw force on Co with the force seen by the optimizer at the binding endpoint.",
+      "evidence": {
+        "kind": "measurement",
+        "ref": "python .change-review/ai/probes/cotpp_co.py"
+      }
+    }
+  ],
+  "unverified": [],
+  "alternatives": [],
+  "no_alternatives_record": true,
+  "risk": {
+    "symptom": "The lift could be mistaken for a prediction of the real surface.",
+    "how_to_notice": "CaptureModel explicitly favors lifting Co as CO approaches.",
+    "rollback": "easy",
+    "rollback_note": "Restore the index constraint to let only CO move."
+  },
+  "requires": [],
+  "conflicts": [],
+  "checks": [],
+  "corrections": [],
+  "glossary": [
+    {
+      "term": "NEB path",
+      "plain": "A sequence of optimized structures connecting the two endpoints.",
+      "example": "Here the 17 images show path order, not elapsed time."
+    }
+  ],
+  "widget": {
+    "type": "image-pair",
+    "data_kind": "illustrative",
+    "caption": "Watch the green Co center relative to Cu at image 16. Only the porphyrin core and part of the slab are shown. Frames follow the path, not time.",
+    "source": "Model paths from migration.py, rendered with v_ase 0.5.4.",
+    "before": {
+      "label": "Cu and CoTPP fixed",
+      "alt": "CO approaches the molecule and the Co center stays level."
+    },
+    "after": {
+      "label": "Only Cu fixed",
+      "alt": "The Co center rises toward CO while the copper stays still."
+    }
+  }
+}

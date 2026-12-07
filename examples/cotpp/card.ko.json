@@ -1,0 +1,111 @@
+{
+  "id": "C-001",
+  "title": "CO가 붙고도 CoTPP가 움직이지 않은 이유",
+  "type": "behavior",
+  "numeric_impact": "confirmed",
+  "compat_path": null,
+  "hunks": [
+    "h-d89a48c0"
+  ],
+  "tier": "A",
+  "tier_reason": "기본 실행에서 결합 종점과 NEB 이미지에 적용되는 고정 원자 집합이 바뀝니다.",
+  "story": "Cu(111) 위 CoTPP에 CO 결합",
+  "headline": {
+    "changed": "기존 제약은 Cu와 CoTPP를 함께 고정했습니다. CO가 붙고 계산이 수렴해도 CoTPP는 움직이지 않았습니다.",
+    "impact": "AI 수정은 Cu만 고정합니다. 예시 계산에서 결합 종점의 Co는 시작 위치보다 0.431 Å 위로 움직였습니다.",
+    "decision": "Cu가 제자리를 유지하면서 CO 결합에 따라 CoTPP가 이완되는지 확인할까요?"
+  },
+  "problem": {
+    "basis": "measured",
+    "as_is": "구조의 마지막 두 원자인 CO만 움직일 수 있었습니다. FixAtoms가 CoTPP 힘을 0으로 처리해, Co에 힘이 남아 있어도 FIRE가 종점과 NEB 경로를 수렴으로 판정할 수 있었습니다.",
+    "solution": "setup()에서 원소 기호가 Cu인 원자에만 FixAtoms를 적용합니다. 결합 종점의 FIRE 이완과 중간 NEB 이미지에서 CoTPP가 CO에 반응할 수 있습니다.",
+    "trigger_example": {
+      "input": "같은 Cu(111)·CoTPP·CO 예시 모델의 결합 경로",
+      "old_result": "종점 Co 힘은 제약 적용 전 0.891 eV/Å, 적용 후 0 eV/Å. 시작 대비 Co 높이 변화는 0 Å.",
+      "new_result": "종점 Co 힘은 제약 적용 전후 모두 0.000126 eV/Å. 시작 대비 Co 높이 변화는 +0.431 Å."
+    },
+    "no_example_reason": null
+  },
+  "walkthrough": [
+    {
+      "hunk": "h-d89a48c0",
+      "line": 12,
+      "role": "Cu 원소 마스크를 적용해 시작·종점·중간 이미지에서 CoTPP의 좌표를 풀어 줍니다.",
+      "before": "마지막 두 원자인 CO를 제외한 모든 원자를 인덱스로 고정했습니다.",
+      "landmarks": [
+        {
+          "line": 13,
+          "role": "같은 CaptureModel을 연결합니다. 힘을 받는 원자의 이동 허용 범위가 바뀝니다."
+        }
+      ]
+    }
+  ],
+  "compare": [
+    {
+      "item": "setup()으로 만든 NEB 이미지의 Cu 슬래브",
+      "before": "Cu 300개 고정, 경로 전체 최대 변위 0 Å",
+      "after": "Cu 300개 고정, 경로 전체 최대 변위 0 Å",
+      "changes": "no"
+    },
+    {
+      "item": "결합 종점 Co 높이 변화 (경로 시작 대비)",
+      "before": "0 Å",
+      "after": "+0.431 Å",
+      "changes": "yes"
+    },
+    {
+      "item": "CO 탄소와 Co 사이 거리 (시작 → 결합 종점)",
+      "before": "6.287 → 1.886 Å",
+      "after": "6.287 → 1.879 Å",
+      "changes": "yes"
+    }
+  ],
+  "verified": [
+    {
+      "claim": "같은 모델로 두 경로를 계산했습니다. NEB 잔차가 두 경우 모두 수렴 기준인 0.005 eV/Å 아래였습니다. 종점의 Co에 작용한 힘을 제약 적용 전후로 비교했습니다.",
+      "evidence": {
+        "kind": "measurement",
+        "ref": "python .change-review/ai/probes/cotpp_co.py"
+      }
+    }
+  ],
+  "unverified": [],
+  "alternatives": [],
+  "no_alternatives_record": true,
+  "risk": {
+    "symptom": "예시용 힘 모델이 유도한 Co 이동을 실제 표면의 변위로 해석할 수 있습니다.",
+    "how_to_notice": "실계와 비교할 때 예시 모델이 CO 접근 시 Co를 위로 당기는 항을 사용한다는 점을 확인합니다.",
+    "rollback": "easy",
+    "rollback_note": "이전 인덱스 제약을 되돌리면 다시 CO 원자만 움직입니다."
+  },
+  "requires": [],
+  "conflicts": [],
+  "checks": [],
+  "corrections": [],
+  "glossary": [
+    {
+      "term": "제약 적용 전 힘",
+      "plain": "원자 고정을 적용하기 전 계산기가 반환하는 힘입니다.",
+      "example": "get_forces(apply_constraint=False)로 결합 종점의 Co 힘을 확인했습니다."
+    },
+    {
+      "term": "NEB 이미지",
+      "plain": "시작과 종점을 잇는 경로 위의 원자 구조 한 장입니다.",
+      "example": "저장된 17장은 경로 순서대로 배열되어 있습니다."
+    }
+  ],
+  "widget": {
+    "type": "image-pair",
+    "data_kind": "illustrative",
+    "caption": "00–16은 수렴한 NEB 경로의 이미지 번호입니다. 끝 프레임에서 Cu를 기준으로 가운데 Co의 높이를 비교하세요. 화면에는 포르피린 중심부와 Cu 일부를 표시했습니다.",
+    "source": "migration.py에서 저장한 예시 모델의 NEB 경로를 v_ase 0.5.4로 렌더링했습니다.",
+    "before": {
+      "label": "Cu와 CoTPP 고정",
+      "alt": "CO가 Cu(111) 위 CoTPP를 향해 내려오고 Co 중심은 처음 높이를 유지합니다."
+    },
+    "after": {
+      "label": "Cu만 고정",
+      "alt": "CO가 내려오면서 고정된 Cu 슬래브 위 Co 중심이 위로 움직입니다."
+    }
+  }
+}

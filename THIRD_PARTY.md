@@ -1,6 +1,12 @@
 # Third-party credits
 
-## Python example
+## CO binding example
+
+The [surface model](examples/cotpp/surface.py), constraints, test and review materials were written for ChangeInbox. The binding motif was inspired by [Seufert et al.](https://www.nature.com/articles/nchem.956). No article figures, simulation files or code were copied. The [example notes](examples/cotpp/README.md) describe the assumptions and limits of the illustrative model.
+
+The paths were computed with [ASE 3.30.0](https://pypi.org/project/ase/3.30.0/) and rendered using an external [v_ase-gui 0.5.4](https://pypi.org/project/v-ase-gui/0.5.4/) installation. The videos were composed with Pillow and encoded with FFmpeg via imageio-ffmpeg. This repository includes original rendered output. It does not distribute these tools, their installers or their source code.
+
+## Copper preview example
 
 The Python code, regression tests and review scenario were written for ChangeInbox. The example calls the public [ASE bulk builder](https://docs.ase-lib.org/_modules/ase/build/bulk.html) and the EMT calculator from an external ASE 3.29.0 installation. No ASE source or binaries are bundled. The example illustrates a choice in the calling application. ASE correctly returns a primitive cell by default.
 
