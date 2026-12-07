@@ -8,7 +8,7 @@
 
 **수정 요청 → 작업별 코드 검토 → 원래 채팅에 메모 전달 → 재검토 → 승인한 작업별로 커밋**
 
-[VS Code 확장 다운로드](https://github.com/lgyEthan/changeinbox/releases/download/v0.3.1/changeinbox-0.3.1.vsix) · [검토 과정 MP4 다운로드](https://raw.githubusercontent.com/lgyEthan/changeinbox/main/docs/images/ko/workflow.mp4) · [예제 실행](#예제-실행) · [내 코드 검토](#내-코드-검토)
+[VS Code 확장 다운로드](https://github.com/lgyEthan/changeinbox/releases/download/v0.4.0/changeinbox-0.4.0.vsix) · [검토 과정 MP4 다운로드](https://raw.githubusercontent.com/lgyEthan/changeinbox/main/docs/images/ko/workflow.mp4) · [예제 실행](#예제-실행) · [내 코드 검토](#내-코드-검토)
 
 [![실제 VS Code에서 미리보기 수정과 계산 결과를 비교하고 한 줄에 메모한 뒤 작업별 검토 결과를 인계하는 과정](docs/images/ko/workflow.gif)](https://raw.githubusercontent.com/lgyEthan/changeinbox/main/docs/images/ko/workflow.mp4)
 
@@ -62,7 +62,15 @@ VS Code에서 **ChangeInbox: AI 검토 가져오기**로 위 `changes.json`을 �
 
 **다시 VS Code에서 확인합니다.** 기존 카드에 대한 답변은 **AI 답변 가져오기**로 `feedback-reply.json`을 엽니다. 새 카드를 포함한 전체 검토본을 받았다면 **AI 검토 가져오기**를 사용합니다. 바뀐 구간과 그 영향을 받는 카드, 미분류 변경을 확인합니다. 답변이 도착해도 메모는 직접 해결할 때까지 남습니다. 더 고칠 부분이 있다면 다시 인계하세요.
 
-### 5. 검토를 마친 뒤 작업별로 커밋을 요청합니다
+### 5. 승인한 케이스를 커밋합니다
+
+**0.4.0부터** 승인한 카드의 **커밋 / 푸시…**를 누릅니다. 실제로 들어갈 코드, 같은 파일에서 빠지는 구간, 대상 저장소를 확인하고 메시지를 직접 작성하세요. **로컬 커밋만** 또는 **커밋 후 푸시**를 선택합니다. 푸시하면 `origin`에 별도 브랜치를 만듭니다. 현재 브랜치와 스테이징은 그대로 둡니다. 선택 범위나 결과 코드가 달라지면 검토 기준 커밋에서 새 브랜치가 시작됩니다. 원격에 없는 기준 커밋의 이력도 함께 전송됩니다.
+
+- C-003이 C-001을 필요로 하면 승인한 C-001을 포함하거나 경고를 확인한 뒤 C-003만 올릴 수 있습니다. C-001을 다른 브랜치에 먼저 올렸어도 이번 브랜치에 자동으로 들어가지는 않습니다.
+- 코드를 직접 고쳤다면 모두 저장하고 **편집 구간 연결…**을 누릅니다. 여러 줄로 늘어난 변경의 연결을 확인하고 새 구간에 소속을 지정한 뒤 다시 승인합니다. 서로 다른 케이스가 한 구간으로 합쳐지거나 기존 구간이 사라졌다면 코드를 분리하거나 원래 채팅에서 카드 갱신을 요청하세요.
+- [커밋 전 검사와 제한 사항](DEVELOPMENT.md#isolated-case-commits) · [새 버전 직접 빌드하기](DEVELOPMENT.md#build-and-test).
+
+### 원래 채팅에서 커밋을 맡기려면
 
 **승인은 내 검토 기록입니다.** 승인 버튼을 눌러도 Git에 파일이 스테이징되거나 커밋되지 않습니다. 반려한 코드도 작업 폴더에 남습니다. 재검토를 마치면 **개발 채팅 인계**를 한 번 더 눌러 최신 판단을 전달하세요. 원래 채팅에서 그 기록을 확인한 뒤 커밋을 별도로 요청합니다.
 
@@ -99,7 +107,7 @@ VS Code에서 **ChangeInbox: AI 검토 가져오기**로 위 `changes.json`을 �
 
 ## 예제 실행
 
-[0.3.1 릴리스](https://github.com/lgyEthan/changeinbox/releases/tag/v0.3.1)에서 VSIX를 받아 VS Code 확장 보기의 **… → VSIX에서 설치**로 설치하세요. 두 예제는 VS Code 1.100 이상, Git, 활성화한 **Python 3.11 이상** 가상환경에서 실행합니다. 확장 자체는 Python 3.9 이상에서 동작합니다. 예제에는 검토 카드와 렌더링한 영상이 들어 있습니다.
+[0.4.0 릴리스](https://github.com/lgyEthan/changeinbox/releases/tag/v0.4.0)에서 VSIX를 받아 VS Code 확장 보기의 **… → VSIX에서 설치**로 설치하세요. 두 예제는 VS Code 1.100 이상, Git, 활성화한 **Python 3.11 이상** 가상환경에서 실행합니다. 확장 자체는 Python 3.9 이상에서 동작합니다. 예제에는 검토 카드와 렌더링한 영상이 들어 있습니다.
 
 ```sh
 git clone --depth 1 https://github.com/lgyEthan/changeinbox.git

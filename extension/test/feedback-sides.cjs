@@ -195,4 +195,5 @@ async function run() {
   console.log("VS Code feedback passed: BASE notes on modified files, both notes on renamed files, and exact BASE reopening.");
 }
 
+exports.debugRenderer = debugRenderer;
 exports.run = run;

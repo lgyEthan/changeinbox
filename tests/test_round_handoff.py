@@ -178,7 +178,7 @@ def test_full_refresh_preserves_past_replies(repo, described):
     assert read_json(repo.review / "changes.json")["changes"][0]["feedback_answers"] == [answer]
 
 
-@pytest.mark.parametrize("version", ["0.1.8", "0.1.9", "0.2.0", "0.3.0"])
+@pytest.mark.parametrize("version", ["0.1.8", "0.1.9", "0.2.0", "0.3.0", "0.3.1"])
 def test_older_snapshot_is_not_invalidated_by_upgrade(repo, described, version):
     _, stored, _ = described
     stored["tool_version"] = version

@@ -113,7 +113,7 @@ def validate(root, directory, current, execute):
     if not report["errors"]:
         report["errors"].extend(collect_media(directory, data)[1])
     expected_snapshot = {key: current[key] for key in ("base_commit", "files")}
-    if (not isinstance(stored, dict) or stored.get("tool_version") not in ("0.1.8", "0.1.9", "0.2.0", "0.3.0", __version__)
+    if (not isinstance(stored, dict) or stored.get("tool_version") not in ("0.1.8", "0.1.9", "0.2.0", "0.3.0", "0.3.1", __version__)
             or stored.get("snapshot_version", 1) != 1
             or any(stored.get(key) != value for key, value in expected_snapshot.items())):
         report["errors"].insert(0, {
@@ -148,7 +148,9 @@ def status(directory, base, current):
 
 
 def print_result(command, result):
-    if command == "init":
+    if command.startswith("case-"):
+        print(json_text(result))
+    elif command == "init":
         action = "Initialized" if result["created"] else "Already initialized"
         print(f"{action} .change-review at {result['base_commit']}")
     elif command == "hunks":
@@ -236,6 +238,21 @@ def main(argv=None):
     preview.add_argument("input", type=Path)
     dashboard = commands.add_parser("status", help="show decisions and current stale hunks")
     release = commands.add_parser("apply", help="create a local release candidate from approved hunks")
+    track = commands.add_parser("case-track", help="preview or confirm case ownership of saved edits")
+    track.add_argument("--token")
+    track.add_argument("--assign", action="append", default=[], metavar="HUNK=C-ID")
+    case_commands = []
+    for name in ("case-plan", "case-commit", "case-push"):
+        operation = commands.add_parser(name, help="review, commit or push selected approved cases")
+        operation.add_argument("--change", action="append", required=True)
+        if name != "case-plan":
+            operation.add_argument("--token", required=True)
+            operation.add_argument("--accept-risk", action="store_true")
+        if name == "case-commit":
+            operation.add_argument("--message", required=True)
+        if name == "case-push":
+            operation.add_argument("--commit", required=True)
+        case_commands.append(operation)
     revisions = commands.add_parser("export-revise", help="export requested revisions as Markdown")
     feedback = commands.add_parser("export-feedback", help="export reviewer notes and current card context for AI")
     feedback.add_argument("--include-selection", action="store_true", help="attach only a selection inside a requested hunk")
@@ -261,7 +278,7 @@ def main(argv=None):
     ingest.add_argument("--automatic", action="store_true", help=argparse.SUPPRESS)
     ingest.add_argument("--accept-transitions", action="store_true", help="confirm card splits, merges or retirement")
     ingest.add_argument("--feedback", action="store_true", help="merge revised cards and answers into the existing review")
-    for command in (init, hunks, validation, preview, dashboard, release, revisions, feedback, probe, logs, handoff, transfer, check, ingest):
+    for command in (init, hunks, validation, preview, dashboard, release, revisions, feedback, probe, logs, handoff, transfer, check, ingest, track, *case_commands):
         command.add_argument("--json", action="store_true", help="emit JSON")
     args = parser.parse_args(argv)
     try:
@@ -311,6 +328,12 @@ def main(argv=None):
             presentation = read_json(directory / "config.json").get("presentation") or {}
             locale = getattr(args, "locale", None) or (presentation.get("locale") if isinstance(presentation, dict) else "")
             result = rounds.run(directory, base, check=getattr(args, "round_id", None), korean=locale == "ko")
+        elif args.command.startswith("case-"):
+            from . import cases, tracking
+            with card_lock(directory):
+                base = read_base(directory)
+                result = (tracking.track(directory, base, args.token, args.assign) if args.command == "case-track"
+                          else cases.run(root, directory, base, args))
         elif args.command == "apply":
             with card_lock(directory):
                 result = apply_release(root, directory, read_base(directory), check_arguments)

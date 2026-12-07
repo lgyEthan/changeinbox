@@ -2,6 +2,8 @@
   "explain": "선택한 코드 설명 요청",
   "revise": "선택한 코드 수정 요청",
   "understand": "이해한 부분으로 기록",
+  "caseCommit": "ChangeInbox: 승인 케이스 커밋 또는 푸시",
+  "trackEdits": "ChangeInbox: 편집 구간을 케이스에 연결",
   "copyHandoff": "ChangeInbox: 개발 채팅 인계",
   "exportHandoff": "ChangeInbox: 전체 검토 결과 내보내기",
   "changesView": "변경 목록",

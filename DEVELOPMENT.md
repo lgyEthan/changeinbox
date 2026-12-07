@@ -2,7 +2,7 @@
 
 ## CLI setup
 
-Install the Python wheel from the [release](https://github.com/lgyEthan/changeinbox/releases/tag/v0.3.1) or run `python -m pip install .` at the project root. Python 3.9+ and Git are required. The VSIX includes its own copy of the Python modules. Install the CLI separately for shell commands or a coding assistant that runs them.
+Install the Python wheel from the [release](https://github.com/lgyEthan/changeinbox/releases/tag/v0.4.0) or run `python -m pip install .` at the project root. Python 3.9+ and Git are required. The VSIX includes its own copy of the Python modules. Install the CLI separately for shell commands or a coding assistant that runs them.
 
 Run the following commands in the checkout you want to review. For committed changes, replace `HEAD` with the commit before those changes.
 
@@ -83,6 +83,17 @@ Step confirmations record progress. The final card decision controls release sel
 
 `export-revise` produces a Markdown list of revision requests. `apply` is an explicit, separate CLI action. It requires a clean checkout and final decisions, checks coverage and dependencies, and creates a local candidate branch from the selected changes. It may fetch remote state for a warning. Inspect any configured test commands before running it. It does not push, tag or publish.
 
+## Isolated case commits
+
+The 0.4 extension reads saved files against the fixed review BASE. It never stages your checkout. The case diff includes selected text patches at their BASE offsets and selected binary, rename and mode changes. Every selected step must belong to a currently approved card. Files ignored by Git and unsaved editor buffers are outside the disk snapshot. Save all windows before review. Changes on disk after the preview invalidate its token. This protects the confirmed snapshot, not any later work in another editor.
+
+1. Use **Link Saved Edits to Cases** after editing. Review the proposed mapping and explicitly assign detached additions. Confirming updates the walkthrough and preserves earlier decisions for comparison. Reapprove before starting a new preview. Unclassified work in a regular review, missing anchors and cross-case merges require reconciliation. In a collection, originally unclassified material stays outside the selection. Shared hunks require all owners.
+2. Use **Commit or Push Approved Case**. Select approved prerequisites or proceed after reading the warnings. The preview lists excluded neighboring edits. It checks declared dependency chains, release units, open revision notes, Python syntax and direct imports of omitted new Python modules. The import check looks for files at the repository root, under src and beside the importer, including relative imports. It cannot infer all runtime dependencies. Run the project tests on the resulting isolated branch before merging.
+3. Enter your commit message. **Commit locally** creates a Git commit using `commit-tree` and a new `changeinbox/<case>-<digest>` ref with BASE as its only parent. This plumbing operation does not run normal commit-message or pre-commit hooks. Follow your project’s signing and hook requirements separately. A distinct selection or tree creates another branch. Identical requests reuse the same commit.
+4. **Commit & push** additionally checks the saved state and push destination again. Only that commit is sent to its named branch on the single configured `origin` push URL, using existing Git credentials. Git also transfers any missing BASE history. No automatic tags, force-push or merge. A failed push leaves a local commit available for retry. If origin is missing or ambiguous, local commits remain available.
+
+For automation inspect `python -m change_review case-track --help` and `python -m change_review case-plan --change C-001 --json`. Repeat `--change` for each explicitly included case. The separate `case-commit` and `case-push` commands require the same selection and preview token. Push also requires the exact local SHA. Only pass `--accept-risk` after the reviewer accepts the displayed issues. This option cannot bypass stale or missing approval.
+
 ## Build and test
 
 Use Node.js 22+, npm, Python and pytest. For the copper demo and its tests, use Python 3.10+ with `python -m pip install ase==3.29.0`. Run from the project root.
@@ -98,7 +109,7 @@ node --test extension/test/model.cjs extension/test/watcher.cjs
 python -m pip wheel --no-deps . -w dist
 ```
 
-For desktop integration tests set `VSCODE_EXECUTABLE` to the VS Code Electron executable. Set `CHANGE_REVIEW_TEST_PYTHON` if the interpreter is not available as `python`. These commands use disposable checkouts and separate editor profiles. Some tests exercise clipboard commands.
+Set `CHANGE_REVIEW_TEST_CASES=1` to exercise real card actions, editing and a push to an isolated bare Git repository. For desktop integration tests set `VSCODE_EXECUTABLE` to the VS Code Electron executable. Set `CHANGE_REVIEW_TEST_PYTHON` if the interpreter is not available as `python`. These commands use disposable checkouts and separate editor profiles. Some tests exercise clipboard commands.
 
 ```sh
 npm --prefix extension run test:integration

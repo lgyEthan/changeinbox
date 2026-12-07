@@ -234,6 +234,24 @@ export class Repository {
     }
   }
 
+  async caseCommand<T>(action: "plan" | "track" | "commit" | "push", args: string[]) {
+    await this.safeDirectory();
+    return this.handoff<T>(["case-" + action, ...args]);
+  }
+
+  needsTracking() {
+    if (!this.authored.changes.length || !this.current) return false;
+    const actual = parts(this.current);
+    if (actual.size !== this.recorded.size) return true;
+    for (const [id, part] of actual) {
+      const old = this.recorded.get(id);
+      if (!old || old.content_sha256 !== part.content_sha256 || old.path !== part.path ||
+        old.old_path !== part.old_path || old.old_start !== part.old_start || old.new_start !== part.new_start) return true;
+    }
+    if (this.authored.changes.some(c => c.hunks.some(h => !actual.has(h)))) return true;
+    return !this.collection && this.unclassified.length > 0;
+  }
+
   async prepare(base?: string) {
     const korean = vscode.env.language.toLowerCase().startsWith("ko") && !(await this.initialized());
     return this.handoff<{request: string; input: string; schema: string; count: number}>(

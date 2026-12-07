@@ -37,6 +37,13 @@ A handoff is a recorded snapshot. The user's current instruction controls edit a
 
 ---
 
+## Design cases that can be committed independently
+
+- Treat each C-ID as one selection for a commit. Inspect what would break if that card alone were applied to BASE. Check imports and callers, shared definitions, configuration defaults, migrations, generated files and tests. Keep a fix and essential supporting hunks together if the user cannot accept one without the other.
+- For separable cards, record actual prerequisites with `requires` and a concrete `require_reasons` entry naming the failure. Use `release_unit` with a shared reason for inseparable peers. Use `related` for navigation alone. Recheck both directions after edits. Never invent dependencies based on a shared file.
+- Account for reviewer edits even when wrapping a line, inserting a block, moving code or changing another file. Inspect the full live diff, including untracked files, and compare it with the previous round. A split hunk needs a link for each piece. A hunk crossing two cases needs reclassification. Preserve the reviewer's bytes and notes. Do not silently discard unmatched edits or copy an old approval onto them.
+- In ChangeInbox 0.4+, suggest **Link saved edits** for the reviewer's own edits, then re-review and **Commit / Push**. The preview starts from BASE and lists excluded hunks in the same files. A previously approved dependency still needs inclusion in that snapshot. Only the reviewer can decide to omit it despite the warning. Never use a review note as push permission or pass `--accept-risk` on the reviewer's behalf without their explicit approval for that exact preview.
+
 ## Return approved work to Git when the user requests commits
 
 A review decision records what the reviewer accepts. Only a direct instruction to commit authorizes a Git commit. In a discussion-only round, describe candidate commits and stop.

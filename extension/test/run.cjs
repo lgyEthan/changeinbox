@@ -12,8 +12,10 @@ const extension = path.resolve(__dirname, "..");
 const python = process.env.CHANGE_REVIEW_TEST_PYTHON || "python";
 const keyboard = process.env.CHANGE_REVIEW_TEST_KEYBOARD === "1";
 const feedbackSides = process.env.CHANGE_REVIEW_TEST_NOTE_SIDES === "1";
-const debug = keyboard || feedbackSides;
+const cases = process.env.CHANGE_REVIEW_TEST_CASES === "1";
+const debug = keyboard || feedbackSides || cases;
 const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_CONFIG_/u.test(name)));
+if (cases) Object.assign(env, {GIT_CONFIG_GLOBAL: require("node:os").devNull, GIT_CONFIG_NOSYSTEM: "1"});
 const git = (...args) => execFileSync("git", args, {cwd: checkout, env, encoding: "utf8"}).trim();
 mkdirSync(path.join(data, "User"), {recursive: true});
 if (process.env.CHANGE_REVIEW_TEST_DEMO === "1") {
@@ -39,6 +41,11 @@ if (process.env.CHANGE_REVIEW_TEST_DEMO === "1") {
   }
   writeFileSync(path.join(checkout, "README.md"), "# Local service\n\nUse the new endpoint.\n");
   writeFileSync(path.join(checkout, "client.env"), "TASK_ROUTE=v2\n");
+}
+if (cases) {
+  const remote = path.join(scratch, "bare-origin.git");
+  git("init", "--quiet", "--bare", remote);
+  git("remote", "add", "origin", remote);
 }
 writeFileSync(path.join(data, "User", "settings.json"), JSON.stringify({
   "workbench.startupEditor": "none", "window.restoreWindows": "none", "update.mode": "none",

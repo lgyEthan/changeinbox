@@ -83,7 +83,7 @@ def select_text(original, hunks, path):
 
 def select_entries(root, base, head, current, approved):
     entries = baseline(root, base)
-    expected = baseline(root, head)
+    expected = baseline(root, head) if head is not None else None
     reviewed = entries.copy()
     for file in current["files"]:
         path = file["path"]
@@ -93,6 +93,9 @@ def select_entries(root, base, head, current, approved):
             reviewed.pop(path, None)
         else:
             reviewed[path] = Entry(file["new_mode"].encode("ascii"), file["new_oid"].encode("ascii"))
+    if expected is None:
+        # A case commit uses the reviewed working bytes, independent of staging.
+        expected = reviewed
     if reviewed != expected:
         differing_paths = sorted(path for path in reviewed.keys() | expected.keys()
                                  if reviewed.get(path) != expected.get(path))
@@ -110,6 +113,13 @@ def select_entries(root, base, head, current, approved):
         if len(selection) == len(file["hunks"]):
             if prior != path:
                 proposals[prior] = None
+            if head is None and new and new.mode != b"160000":
+                source = root / path
+                if source.parent.resolve() != source.parent:
+                    raise ReviewError(f"Source directory changed at {path!r}")
+                content = os.fsencode(os.readlink(source)) if source.is_symlink() else source.read_bytes()
+                if git(root, "hash-object", "-w", "--stdin", data=content).strip() != new.oid:
+                    raise ReviewError(f"Edited during case assembly: {path!r}. Refresh and retry.")
             proposals[path] = new if file["status"] != "deleted" else None
             continue
         if file["type_change"] or file["binary"] or not old or not new or old.mode == b"160000":

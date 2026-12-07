@@ -3,7 +3,7 @@
   "displayName": "ChangeInbox",
   "publisher": "change-review-tools",
   "description": "Read why your AI changed the code and approve each change in VS Code.",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "license": "MIT",
   "engines": {
     "vscode": "^1.100.0"
@@ -84,6 +84,8 @@
       {"command": "changeReview.noteLine", "title": "%noteLine%"},
       {"command": "changeReview.copyAiPrompt", "title": "%copyAiPrompt%"},
       {"command": "changeReview.copyEditPrompt", "title": "%copyEditPrompt%"},
+      {"command": "changeReview.caseCommit", "title": "%caseCommit%"},
+      {"command": "changeReview.trackEdits", "title": "%trackEdits%"},
       {"command": "changeReview.copyHandoff", "title": "%copyHandoff%"},
       {"command": "changeReview.exportHandoff", "title": "%exportHandoff%"},
       {"command": "changeReview.exportFeedback", "title": "%exportFeedback%"},

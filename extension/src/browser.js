@@ -85,6 +85,7 @@
       [...host.querySelectorAll("[data-bucket]")].find(n => n.dataset.bucket === action.slice(7))?.click();
     }
     if (action === "compareFile") compare.click();
+    if (action === "caseAction") host.querySelector("[data-case-action]")?.click();
     if (action === "approve") host.querySelector('[data-decision="approved"]')?.click();
     if (/^related:C-[0-9]{3}$/u.test(action)) host.querySelector(`[data-related-change="${action.slice(8)}"]`)?.click();
     if (/^release:C-[0-9]{3}$/u.test(action)) host.querySelector(`[data-release-change="${action.slice(8)}"]`)?.click();
@@ -181,6 +182,7 @@
       threads: [...host.querySelectorAll(".line-note")].map(n => ({id:n.dataset.noteId, parent:n.dataset.parent, text:n.textContent})),
       inbox: host.querySelector(".inbox-filters")?.textContent,
       feedback: host.querySelector(".feedback-panel")?.textContent,
+      caseAction: host.querySelector("[data-case-action]")?.dataset.caseAction,
       staleBanner: host.querySelector(".stale-banner")?.textContent ?? null,
       hunkToggles: [...host.querySelectorAll(".guide-hunk-toggle")].map((node) => ({key: node.dataset.focusKey, pressed: node.getAttribute("aria-pressed")})),
       themeClass: document.body.className,

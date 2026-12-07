@@ -2,6 +2,8 @@
   "explain": "Explain Selected Code",
   "revise": "Request Changes to Selected Code",
   "understand": "Mark Selection Understood",
+  "caseCommit": "ChangeInbox: Commit or Push Approved Case",
+  "trackEdits": "ChangeInbox: Link Saved Edits to Cases",
   "copyHandoff": "ChangeInbox: Copy Development Handoff",
   "exportHandoff": "ChangeInbox: Export Complete Review",
   "changesView": "Changes",

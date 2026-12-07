@@ -254,3 +254,15 @@ test("feedback inbox counts separate reading, copied, answered and resolved note
   assert.ok(validWebviewMessage({type:"resolveStep",id:row.id}));
   assert.equal(validWebviewMessage({type:"resolveStep",id:row.id,decision:"approved"}),false);
 });
+
+test("publication commands can name only a card, never supply consent or a destination", () => {
+  const {validWebviewMessage} = require("../../webview/model.js");
+  for (const type of ["caseCommit", "trackEdits"]) {
+    const request = {type, id: "C-001"};
+    assert.ok(validWebviewMessage(request));
+    for (const extra of [{push: true}, {message: "publish"}, {id: "--force"}, {token: "skip"}]) {
+      assert.equal(validWebviewMessage({...request, ...extra}), false);
+    }
+  }
+  assert.equal(validWebviewMessage({type: "case-push", id: "C-001"}), false);
+});

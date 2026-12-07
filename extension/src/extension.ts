@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import {CaseActions} from "./cases";
 import {createHash, randomBytes} from "node:crypto";
 import * as path from "node:path";
 import * as fs from "node:fs/promises";
@@ -141,7 +142,10 @@ class Review {
   private readonly signal = new vscode.EventEmitter<void>();
   readonly onChange = this.signal.event;
 
+  private readonly caseActions: CaseActions;
+
   constructor(private readonly context: vscode.ExtensionContext) {
+    this.caseActions = new CaseActions(context);
     const sub = context.subscriptions;
     this.view = vscode.window.createTreeView("changeReview.changes", {treeDataProvider: this.changeTree});
     this.bar.command = "changeReview.changes.focus";
@@ -182,6 +186,8 @@ class Review {
     register("decision", (id: string, state: State) => this.fromLens(id, state));
     register("decideHunk", (id: string, hunkId: string, state: State) => this.decideHunkFromLens(id, hunkId, state));
     register("refresh", async () => { await this.ensure(); await this.scan(); });
+    register("caseCommit", () => this.caseAction(false));
+    register("trackEdits", () => this.caseAction(true));
     register("rebind", async () => {
       const repo = await this.ensure();
       const choice = await vscode.window.showWarningMessage(
@@ -1419,6 +1425,7 @@ class Review {
       image?.sha256 ? repo.media[image.sha256] : null) : undefined;
     void panel.webview.postMessage({type: "show", change: view, hunks: current, decision: decision ?? null,
       stale: this.state(change.id) === "stale", progress: {...this.counts(),
+        tracking: repo.needsTracking(),
         relations: {
           ...model.approvalRelations(change, this.order, this.state),
           ...model.readingRelations(change, this.order, this.state),
@@ -1432,6 +1439,22 @@ class Review {
         images, automatic: this.automatic(), evidence: repo.evidence[change.id] ?? [], presentation: repo.presentation,
         staleComparisons: {[change.id]: old}, needsRebind: current.length !== change.hunks.length || current.some((p) => !change.hunks.includes(p.id))}});
     this.scheduleLiveContext();
+  }
+
+  private async caseAction(track: boolean, id = this.active) {
+    const repo = await this.ensure();
+    await this.scan();
+    try {
+      if (track) return await this.caseActions.track(repo);
+      if (!id || !this.change(id) || this.map) {
+        id = (await vscode.window.showQuickPick(this.order.filter(c => this.state(c.id) === "approved")
+          .map(c => ({label: c.id, description: c.title})), {title: repo.presentation.locale === "ko"
+            ? "커밋할 승인 케이스 선택" : "Choose an approved case"}))?.label;
+      }
+      if (id) await this.caseActions.publish(repo, id, key => this.state(key) === "approved");
+    } finally {
+      await this.scan();
+    }
   }
 
   private async onMessage(input: unknown) {
@@ -1465,6 +1488,9 @@ class Review {
       return;
     }
     if (!model.validWebviewMessage(input)) { this.output.appendLine("Ignored invalid webview message"); return; }
+    if ((msg.type === "caseCommit" || msg.type === "trackEdits") && msg.id === this.active && !this.map) {
+      return this.caseAction(msg.type === "trackEdits", msg.id);
+    }
     if (msg.type === "decide" && msg.id === this.active && !this.map) await this.decide(msg);
     if (msg.type === "decideHunk" && msg.id === this.active && !this.map) await this.decideHunk(msg);
     if (msg.type === "openRelated" && !this.map) {

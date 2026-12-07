@@ -771,6 +771,15 @@
     const headline = element("div", "decision-top");
     const line = element("p", "progress-text", t("Approved ", "승인 ") + progress.approved + "/" + progress.total);
     headline.append(line);
+    if (progress.tracking || progress.needsRebind || (!stale && decision?.decision === "approved")) {
+      const track = progress.tracking || progress.needsRebind;
+      const type = track ? "trackEdits" : "caseCommit";
+      const control = button(track ? t("Link saved edits…", "편집 구간 연결…") : t("Commit / Push…", "커밋 / 푸시…"),
+        () => post({type, id: change.id}), track ? "quiet-button" : "primary");
+      control.dataset.focusKey = type;
+      control.dataset.caseAction = type;
+      headline.append(control);
+    }
     const override = element("input");
     override.type = "checkbox";
     override.dataset.focusKey = "override";

@@ -59,6 +59,8 @@
       case "compareHunk":
         return hasKeys(message, ["type", "hunkId"])
           && typeof message.hunkId === "string" && hunkId.test(message.hunkId);
+      case "caseCommit":
+      case "trackEdits":
       case "openRelated":
         return hasKeys(message, ["type", "id"])
           && typeof message.id === "string" && changeId.test(message.id);

@@ -234,6 +234,10 @@ async function run() {
   await until(() => api.state().ready, "The Webview did not load");
   await command("select", "C-001");
   await until(async () => (await api.inspect()).id === "C-001", "The imported card did not render");
+  if (process.env.CHANGE_REVIEW_TEST_CASES === "1") {
+    await require("./cases.cjs").run({api, command, root, until});
+    return;
+  }
   await checkCompactDisclosure(api, command);
   const firstCard = await api.inspect();
   assert.match(firstCard.releaseUnit, /Route and instructions.*publish the same URL/su);
