@@ -2,89 +2,118 @@
 
 **English** · [한국어](README.ko.md)
 
-**Review AI edits by task in VS Code.** See what changed beside the Git diff, keep the parts you trust and take specific revision requests back to the AI chat that wrote the code.
+**Review AI edits by task in VS Code, then take your decisions back to the chat that wrote the code.**
 
-[Download the VSIX](https://github.com/lgyEthan/changeinbox/releases/download/v0.3.1/changeinbox-0.3.1.vsix) · [Try the example](#try-it-locally) · [Review your own code](#review-your-own-code) · [CLI and development](DEVELOPMENT.md)
+You asked for a small fix. The AI changed the implementation, the tests and the docs. You want to keep the tests, question one line and commit the fixes separately. How do you tell the AI exactly where to pick up?
 
-## Why did the copper preview show a tilted box?
+**Ask for edits → Review the diff by task → Send notes back → Recheck the revision → Commit each approved task**
 
-You asked for a **cube** showing face-centered cubic copper. The preview came back tilted. The test still passed because it checked only that every atom was copper.
+[Install the VS Code extension](https://github.com/lgyEthan/changeinbox/releases/download/v0.3.1/changeinbox-0.3.1.vsix) · [Watch the 21-second walkthrough](https://raw.githubusercontent.com/lgyEthan/changeinbox/main/docs/images/workflow.mp4) · [Run the examples](#try-it-locally) · [Review your own code](#review-your-own-code)
 
-![VS Code showing the one-line change to cubic=True beside a ChangeInbox card with actual renders of the primitive and cubic cells](docs/images/review-diff.png)
+[![Real VS Code review map. Two preview cards approved, one calculation change sent back, one guide on hold.](docs/images/review-groups.png)](https://raw.githubusercontent.com/lgyEthan/changeinbox/main/docs/images/workflow.mp4)
 
-`fcc` specifies how the atoms repeat. By default, [ASE’s bulk function](https://docs.ase-lib.org/_modules/ase/build/bulk.html) picks the smallest repeating unit, the **primitive cell**. Its edges meet at 60°. Rotating the camera can never make those edges perpendicular. Asking for `cubic=True` gives the preview a **conventional cell** with 90° angles.
-
-```diff
-- return bulk("Cu", "fcc", a=A)
-+ return bulk("Cu", "fcc", a=A, cubic=True)
-```
-
-With the same lattice constant of 3.61 Å, the cell goes from **one atom to four**. The volume per atom stays at **11.76147025 Å³**. Both pictures show the same crystal, including atoms shared with neighboring cells. [Compare the full renders and count the atoms](examples/README.md).
-
-**Approve the preview fix in C-001.** In C-002, check that the [new regression test](examples/after/test/test_copper.py) requires four sites, perpendicular axes and three 3.61 Å edges. Restoring the old function makes this test fail.
-
-## Why did a display fix change the calculation?
-
-In this example, the AI combined two places that built copper cells. Now the [energy calculation](examples/after/src/energy.py#L7) calls the preview helper too. The EMT calculator receives **four atoms instead of one**. How did that pass the new energy test?
-
-The test divides total energy by the number of atoms. Both versions return **−0.00568151 eV per atom** to eight decimal places. The normalization is correct, but only counting the atoms before calculation reveals the larger input. We did not measure runtime.
-
-![C-003 showing equal energy per atom in the table and a measured change from one to four atoms in the chart](docs/images/review-metrics.png)
-
-### Keep the test and send back one line
-
-In C-003, mark the second step, `test_energy.py`, **OK**. On the first step, add a revision note to line 7 of `energy.py`.
-
-> Keep the four-atom cube for display. Use one atom for the energy calculation.
-
-![The test step is confirmed while the call on line 7 has a revision request](docs/images/review-line-note.png)
-
-C-004 documents a shared cell. Put it **on hold** because that sentence will be wrong if the calculator goes back to one atom. Open **All changes** to see both tasks. The preview has two approvals. The calculation has a revision request and a held guide. You can read the cards in any order.
-
-![Review map with four cards grouped into Copper preview and Energy calculation](docs/images/review-groups.png)
-
-### Return to the chat that made the edits
-
-**Hand off review** saves a local snapshot and copies a prompt. Paste it into the original chat with access to this checkout. The assistant can see which changes you approved, which test you want to keep, the line 7 request and the unresolved documentation decision.
-
-![The exported review summary in VS Code with the open request, decisions by task and step locations](docs/images/review-handoff.png)
-
-The first handoff asks for discussion only. When you agree on the scope, authorize the edit explicitly.
-
-> Keep the preview and the accepted tests. Restore the primitive cell in the calculation only. Add a test that EMT receives one atom. Document the two uses separately and refresh the affected cards.
-
-ChangeInbox never sends a message on your behalf. Approvals are local review decisions. They do not merge or push code.
-
-## Try it locally
-
-You need VS Code 1.100+ and Git. ChangeInbox requires Python 3.9+. Use a **Python 3.10+** virtual environment for this ASE example. The renders are included. You can try it without v_ase, an AI account or an MCP server.
-
-1. Download the VSIX from the [release](https://github.com/lgyEthan/changeinbox/releases/tag/v0.3.1). Run **Extensions: Install from VSIX…** in VS Code.
-2. Run these commands in a directory where you can create two new folders.
-
-```sh
-git clone --depth 1 --branch v0.3.1 https://github.com/lgyEthan/changeinbox.git
-cd changeinbox
-python -m pip install ase==3.29.0
-python -B examples/create_demo.py ../copper-cell --locale en
-code ../copper-cell
-```
-
-3. In the `copper-cell` window, run **ChangeInbox: Import AI Review** and choose `.change-review/ai/changes.json`.
-4. Select C-001 and click **Compare file**. Open **Verified 1** for the captured output. [Replay the review](examples/README.md).
-
-If `code` is unavailable, use **File → Open Folder…**. Set `changeReview.python` to your Python executable if VS Code cannot find it.
+*The walkthrough uses five real VS Code screenshots. Here, four cards across two tasks capture what to keep and what still needs work.*
 
 ## Review your own code
 
-1. Open a trusted Git checkout and run **ChangeInbox: Prepare AI Review**. Pick `HEAD` for uncommitted edits or the commit immediately before the AI’s first change for committed work.
-2. Give the assistant working in that checkout this request.
+The **[ChangeInbox skill](.agents/skills/changeinbox/SKILL.md)** tells your AI how to turn a Git diff into linked review cards. The **VS Code extension** opens the code beside those cards and records your decisions. The **original chat** retains the design discussion and makes the next edit. They share files in the same checkout. No MCP server or new AI account is required.
 
-   > Read .change-review/ai/REQUEST.md and follow the attached ChangeInbox skill in Mode A. Start with the failing input, what went wrong and how the patch fixes it. Group changes by decisions I can make independently and link each step to the diff. For a visual bug, include before and after renders at the same camera and scale. Separate measurements from open questions. Validate .change-review/ai/changes.json. Leave my source and review decisions untouched.
+### 1. Ask for a change in your usual chat
 
-3. Run **ChangeInbox: Import AI Review** and select `changes.json`. Use **Alt+J**, **Alt+K** and **Alt+U** for next, previous and next unreviewed. Pin a card to keep it visible as you scroll.
-4. For a line question, use **Add note → Explain** and **Copy explanation request**. For a decision across files, use **Hand off review**. [Compare the two workflows](DEVELOPMENT.md#two-ways-to-continue-a-review).
+> Show the copper crystal as a cube in the preview. Add a regression test. Leave the energy calculation alone. Run the tests and leave the edits uncommitted so I can review them.
 
-Review files may contain code, paths, notes and command output. Inspect them before sharing. Screenshots are not attached to handoff prompts automatically. Automatic import of validated replies is off by default.
+Already have a large diff? Start at step 2. Keep the commit just before the edits as your baseline throughout the review.
 
-[MIT license](LICENSE) · [Third-party credits](THIRD_PARTY.md)
+### 2. Ask that same chat to explain the diff by task
+
+In VS Code, open the same trusted Git folder. Run **ChangeInbox: Prepare AI Review** from the Command Palette. Choose `HEAD` for uncommitted changes, or the commit before the first AI edit if the changes are already committed. The extension writes the diff, schema and skill to `.change-review/ai/`.
+
+**Paste into the original chat**
+
+> Read `.change-review/ai/REQUEST.md` and follow the ChangeInbox skill in Mode A. Group the actual diff by decisions I can make separately. Link the implementation, tests and docs. Show the original problem, what changed and how you checked it. Flag anything outside my request. Save and validate `.change-review/ai/changes.json`. Leave the code and my review records untouched.
+
+Run **ChangeInbox: Import AI Review** and choose that `changes.json`. Open **All changes** to choose a task, then **Compare file** to inspect a specific step. Follow the links in any order. Use **Alt+J / Alt+K** to move between cards and **Alt+U** for the next unreviewed change.
+
+### 3. Keep what works and mark the line that needs another pass
+
+In the [copper example](examples/README.md), the preview is fixed. The energy test still passes, but the calculator now receives **four atoms instead of one**. The test compares energy per atom, so it misses the larger input.
+
+| What you decide | What you do in VS Code |
+| --- | --- |
+| Keep the preview and its test | Approve C-001 and C-002. |
+| Keep the energy test, question the implementation | In C-003, mark the test step **OK**. Add a revision note to `energy.py` line 7. |
+| Wait on the guide until the code is settled | Hold C-004. If you reject a change, leave a reason for the AI. |
+
+> Keep the four-atom cube for display. Restore the one-atom cell for the calculation. Keep the energy test.
+
+![VS Code showing a confirmed test and a revision note tied to the calculation on line 7](docs/images/review-line-note.png)
+
+**Just want an explanation?** Use **Add note → Explain → Copy explanation request**. Paste it into a chat with access to the folder. A new chat can read the selected code and evidence. It may have no history of the design discussion. Bring its `feedback-reply.json` back with **ChangeInbox: Import AI Feedback Reply**. You decide when to resolve the note.
+
+### 4. Return to the original chat for the next edit
+
+Save your work and click **Hand off review**. ChangeInbox saves a dated snapshot under `.change-review/handoff/` and copies a prompt. **Paste it into the original development chat** with access to this checkout. No message is sent automatically.
+
+![The handoff summary in VS Code includes the requested line change, confirmed steps, approvals and held documentation](docs/images/review-handoff.png)
+
+The copied prompt asks the AI to check that round against the current files and **discuss first**. It should tell you what it will preserve, what it proposes to revise and which decisions are still open. When you agree, send a second message.
+
+> Go ahead with the calculation fix only. Keep the approved preview and both accepted tests. Add a test that checks the calculator receives one atom. Update the guide to distinguish the two uses. Run the tests, refresh the affected cards and tell me what needs another look. Leave decisions, commits and pushes to me.
+
+**Review the reply.** Import the validated `feedback-reply.json` with **Import AI Feedback Reply**. If the AI prepared a complete replacement for new cards, use **Import AI Review** instead. Review changed steps, affected dependencies and any unclassified edits. Answered notes stay open until you resolve them. Repeat the handoff whenever another revision is needed.
+
+### 5. Ask for one commit per approved task
+
+Approval is a local review record. It changes neither the Git index nor the source. Rejection also leaves the code in place. After re-review, **hand off again** so the chat sees your latest decisions. Once the fresh round is checked, send a separate commit instruction.
+
+> Commit the approved preview fix and its regression test together. Then commit the calculation fix, its test and the guide only if all three are approved and current. Inspect the staged diff for each commit. Preserve unrelated staged work and leave out held, rejected and unreviewed edits and `.change-review/`. If the changes overlap and cannot be isolated safely, stop and tell me where. Report each SHA, tests and remaining diff. Do not push.
+
+ChangeInbox leaves the commit to you or the assistant you authorize. For already committed changes, agree on a branch strategy first. [How handoffs, replies and candidate branches work](DEVELOPMENT.md#two-ways-to-continue-a-review)
+
+## When the diff alone is hard to judge
+
+> Both calculations converged, but the molecule on copper never moved when CO bound. Can you keep the copper fixed and let the molecule relax?
+
+![Real VS Code comparison of migration.py with the ChangeInbox card and the two animated paths at their binding endpoints](docs/images/cotpp-diff.png)
+
+The original Python constraint froze every atom except the last two. CO could approach, but all **77 atoms of the molecule underneath** were locked. Its central cobalt atom still felt a force of **0.891 eV/Å**. The optimizer saw zero.
+
+```diff
+- atoms.set_constraint(FixAtoms(indices=range(len(atoms) - 2)))
++ atoms.set_constraint(FixAtoms(mask=[a.symbol == "Cu" for a in atoms]))
+```
+
+[![Two paths rendered with v_ase. The green cobalt center rises on the right while the copper stays still on both sides.](examples/cotpp/media/en/comparison.gif)](https://raw.githubusercontent.com/lgyEthan/changeinbox/main/examples/cotpp/media/en/comparison.mp4)
+
+**Watch the green atom at the end.** With only copper fixed, it rises **0.431 Å**. All 300 copper atoms stay in place. These 17 frames follow an illustrative model path. They show how the constraint affects this calculation, not a prediction for a real surface.
+
+[Watch the comparison MP4](https://raw.githubusercontent.com/lgyEthan/changeinbox/main/examples/cotpp/media/en/comparison.mp4) · [Inspect the model, measurements and limitations](examples/cotpp/README.md)
+
+**What would you send back?** Select the changed constraint, add a revision note and hand it back to the same chat.
+
+> Keep all 300 Cu atoms fixed. Add a test that fails if CoTPP is frozen again.
+
+![A revision request saved on the changed constraint in VS Code](docs/images/cotpp-note.png)
+
+[See the requested test](examples/cotpp/followup/test_constraints.py). It fails on the original code and passes on the fix. In the replay, importing the reply added a second step to C-001. The card was still pending, ready for a human decision.
+
+## Try it locally
+
+Install the [v0.3.1 VSIX](https://github.com/lgyEthan/changeinbox/releases/tag/v0.3.1) with **Extensions: Install from VSIX…**. Use VS Code 1.100+, Git and an activated **Python 3.11+** virtual environment for these demos. The extension itself requires Python 3.9+. The examples include the rendered media and prepared cards.
+
+```sh
+git clone --depth 1 https://github.com/lgyEthan/changeinbox.git
+cd changeinbox
+python -m pip install . ase==3.30.0
+python -B examples/create_demo.py ../copper-cell --locale en
+python -B examples/cotpp/create_demo.py ../co-binding --locale en
+code ../copper-cell
+```
+
+Open `../co-binding` for the movie example. In either folder run **ChangeInbox: Import AI Review** and select `.change-review/ai/changes.json`. Use **File → Open Folder…** if `code` is unavailable. Set `changeReview.python` to the environment’s Python if needed.
+
+The VSIX includes its release skill. Installing the repository with `pip install .` also gives the original chat the CLI and current [skill](.agents/skills/changeinbox/SKILL.md). To prepare with that exact version, run `python -m change_review prepare --base HEAD --locale en` in the project being reviewed instead of the VS Code preparation command. Replace `HEAD` as described above.
+
+Review files may contain code, paths, notes and command output. Inspect them before sharing. Automatic import of validated replies is off by default. Initial reviews and structural changes require manual import.
+
+[CLI and development](DEVELOPMENT.md) · [MIT license](LICENSE) · [Credits](THIRD_PARTY.md)

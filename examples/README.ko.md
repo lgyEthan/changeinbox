@@ -15,6 +15,8 @@
 
 `fcc`만 지정하면 [ASE](https://docs.ase-lib.org/_modules/ase/build/bulk.html)는 가장 작은 반복 단위인 원시 셀을 선택합니다. 왼쪽을 돌려도 셀의 각도는 변하지 않습니다. 오른쪽처럼 정육면체로 보려면 생성 단계에서 `cubic=True`를 지정해야 합니다. 셀 부피와 원자 수가 함께 네 배가 되므로 원자당 부피는 양쪽 모두 11.76147025 Å³입니다.
 
+[VS Code에서 본 코드 차이](../docs/images/ko/review-diff.png) · [에너지 테스트가 놓친 입력 확인](../docs/images/ko/review-metrics.png) · [검토 과정 영상](https://raw.githubusercontent.com/lgyEthan/changeinbox/main/docs/images/ko/workflow.mp4)
+
 ## 무엇을 승인할까?
 
 1. **C-001 · 미리보기**에서 코드를 비교하고 카드 상단의 **검증 1건**을 엽니다. 60°가 90°로 바뀌었음을 확인하고 승인합니다.

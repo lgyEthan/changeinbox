@@ -15,6 +15,8 @@ The request was to **show FCC copper as a cube with 3.61 Å edges**. Both v_ase 
 
 With just `fcc`, [ASE](https://docs.ase-lib.org/_modules/ase/build/bulk.html) selects the smallest repeating unit. Rotating it leaves its angles unchanged. Requesting `cubic=True` changes the cell that encloses the lattice. The volume and number of atoms both quadruple, so the volume per atom stays at 11.76147025 Å³.
 
+[Inspect the original VS Code diff](../docs/images/review-diff.png) · [Check what the energy test missed](../docs/images/review-metrics.png) · [Watch the review walkthrough](https://raw.githubusercontent.com/lgyEthan/changeinbox/main/docs/images/workflow.mp4)
+
 ## What should we keep?
 
 1. **C-001 · Preview.** Compare the code and open **Verified 1**. Check that the angles change from 60° to 90° and approve the fix.
