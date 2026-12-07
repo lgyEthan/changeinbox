@@ -1,120 +1,87 @@
 # ChangeInbox
 
-**AI가 바꾼 코드를 VS Code에서 설명과 함께 검토하고, 변경마다 승인·수정 요청·반려·보류를 기록합니다.**
+**Review AI edits by task in VS Code.** See the explanation beside the Git diff, approve the changes you want, then take your decisions and line notes back to the AI chat that wrote the code.
 
-ChangeInbox가 Git 차이로 검토 자료를 만들고, 평소 쓰는 AI가 그 자료를 읽어 설명을 작성합니다. 설명을 가져오면 **무엇이 바뀌었는지, 왜 바꿨는지, 내가 무엇을 판단해야 하는지**를 실제 코드 옆에서 읽을 수 있습니다. 결정은 검토자가 내립니다.
+[Download the VSIX](https://github.com/lgyEthan/changeinbox/releases/download/v0.3.0/changeinbox-0.3.0.vsix) · [Try the example](#try-it-locally) · [Review your own code](#review-your-own-code) · [CLI and development](DEVELOPMENT.md)
 
-[VS Code 확장 받기](https://github.com/lgyEthan/changeinbox/releases/latest) · [내 코드 검토하기](#내-코드-검토하기) · [AI 스킬 설치](#codex에서-changeinbox-스킬-설치하기) · [예제 먼저 보기](examples/README.md)
+![VS Code showing the previous 1000 ms default, the new 3000 ms default and the ChangeInbox decision card](docs/images/review-diff-timeout.png)
 
-## 내 코드 검토하기
+## One diff, two decisions
 
-### 1. VS Code 확장 설치
+You asked an AI to give slow requests more time. It also added support for duration strings. You want the longer timeout, but should a typo silently select the default?
 
-1. [GitHub Releases](https://github.com/lgyEthan/changeinbox/releases/latest)의 **Assets**에서 `changeinbox-*.vsix` 파일을 다운로드합니다.
-2. VS Code의 **Extensions → … → Install from VSIX…**에서 파일을 선택합니다.
-3. AI가 코드를 수정한 Git 저장소 폴더를 VS Code에서 엽니다.
+This [JavaScript example](examples/) uses the public [ms library](https://github.com/vercel/ms/tree/2.1.3). The table shows the results of running the same calls against both versions of the client.
 
-필요한 환경은 **VS Code 1.100 이상, Git, Python 3.9 이상**입니다. VS Code 명령 팔레트는 macOS에서 `⌘⇧P`, Windows·Linux에서 `Ctrl+Shift+P`로 엽니다.
+| Call | Previous | New | What to review |
+| --- | ---: | ---: | --- |
+| `timeoutMs()` | 1000 | 3000 | Callers that omit the timeout get a two-second increase in their limit. |
+| `timeoutMs({timeoutMs: 500})` | 500 | 500 | Explicit numeric overrides still win. |
+| `parseTimeout("2s")` | `null` | 2000 | The parser now understands seconds. |
+| `parseTimeout("oops")` | `null` | `null` | The caller still substitutes its default for a typo. |
 
-### 2. AI에게 보낼 자료 준비
+[Previous client](examples/before/src/client.mjs) · [New client](examples/after/src/client.mjs) · [Previous parser](examples/before/src/duration.mjs) · [New parser](examples/after/src/duration.mjs)
 
-명령 팔레트에서 **ChangeInbox: Prepare AI Review**를 실행합니다. 처음 준비할 때 **AI가 수정하기 직전의 Git 상태**를 기준으로 고릅니다.
+### Follow a task across files
 
-| 현재 상태 | 기준에 입력할 값 |
-| --- | --- |
-| 검토할 수정이 전부 커밋 전 | `HEAD` |
-| AI가 수정 일부 또는 전부를 이미 커밋함 | AI가 수정하기 직전 커밋의 SHA |
+Open **All changes** to see the two review groups. In **Default timeout**, approve the new default and its README update. In **Duration strings**, follow the parser to its test and leave the usage guide on hold.
 
-명령을 실행하면 안내문 `REQUEST.md`가 열리고, 저장소의 `.change-review/ai/`에 다음 파일이 생깁니다.
+Each card has its own decision. You can review the cards in any order. The group keeps related work together, and dependency links explain which changes must ship together.
 
-| 파일 | AI가 읽는 내용 |
-| --- | --- |
-| `REQUEST.md` | 이번 검토에서 작성할 설명과 제출 방법 |
-| `SKILL.md` | 작업 묶음, 코드 읽기 순서, 근거와 줄별 답변을 작성하는 공통 지침 |
-| `review-input.json` | 기준 커밋, 실제 Git 차이, 변경 구간 ID |
-| `changes.schema.json` | 가져올 설명의 JSON 형식 |
+![ChangeInbox review map with two approved cards under Default timeout and a partially reviewed parser and held guide under Duration strings](docs/images/review-groups.png)
 
-### 3. 사용 중인 AI에게 설명 요청
+### Keep the test and question the parser
 
-AI가 같은 저장소를 읽을 수 있으면 아래 문구를 복사해 보냅니다. 별도 채팅에서는 **2단계의 파일 네 개를 첨부**합니다. 코드를 실행한 작성자에게는 카드와 함께 검증 스크립트와 실행 기록을 받습니다. 스킬 설치는 선택입니다.
+The test proves that `"2s"` becomes `2000`. It says nothing about `"oops"`. Mark the test step **OK**, click the parser line and leave a revision request.
 
-```text
-이번 Git 변경을 ChangeInbox에서 검토할 수 있도록 설명을 작성해줘.
+> Reject invalid durations instead of silently using the default.
 
-.change-review/ai/의 REQUEST.md, SKILL.md, review-input.json, changes.schema.json을 읽어줘.
-변경마다 무엇이 바뀌었는지, 내 코드에 어떤 영향이 있는지, 승인 전에
-내가 답해야 할 질문을 먼저 써줘. 설명을 실제 변경 구간 ID에 연결하고,
-직접 실행해서 확인한 결과와 아직 확인하지 못한 내용을 구분해줘.
-같은 작업은 한 묶음으로 만들고 호출부에서 구현과 결과까지 차례로 읽게 해줘.
-코드가 이미 지원하는 옵션, 실제로 켠 설정, 앞으로 결정할 제안도 구분해줘.
+The card stays open with one of two steps confirmed. You can jump back to the line from the note. If the AI changes approved code later, ChangeInbox flags the affected approvals for another look.
 
-이번에는 리뷰 설명만 작성해줘. 소스와 Git 상태는 건드리지 말고,
-카드를 .change-review/ai/changes.json에 저장해줘.
-실행한 검증은 스크립트와 .change-review/evidence/의 원본 기록도 함께 줘.
-체크아웃이 없는 채팅에서는 changes.json을 첨부하고 실행이 필요한 검사를 표시해줘.
+![VS Code showing the parser line, one confirmed test step and a revision note on the implementation](docs/images/review-line-note.png)
+
+### Go back to the chat that made the edits
+
+Click **Hand off review** and paste the copied prompt into your original development chat. The prompt points to a local snapshot of the whole review. An assistant with access to that checkout can see what you accepted, what you held and the exact issue you raised.
+
+![The exported review summary open in the VS Code Markdown preview with decisions grouped by task and the open revision request](docs/images/review-handoff.png)
+
+The first handoff asks for discussion only. Once you agree on a fix, you can send a follow-up like this.
+
+> Keep the approved default and the passing test. Change the parser to reject invalid strings, add a regression test for “oops”, and refresh the affected cards. Leave the usage guide on hold.
+
+ChangeInbox does not send messages or share chat history. You choose the chat, what to share and when to authorize edits. **Approve** records a local decision. It never merges or pushes code.
+
+## Try it locally
+
+You need VS Code 1.100+, Git and Python 3.9+. The example also needs Node.js 22+. The example includes review cards and two runnable checks, so you can try it without an AI account, API key or MCP server.
+
+1. Download [ChangeInbox 0.3.0](https://github.com/lgyEthan/changeinbox/releases/tag/v0.3.0). In VS Code, run **Extensions: Install from VSIX…** and select `changeinbox-0.3.0.vsix`.
+2. Run these commands in a directory where you can create two new folders. Use `python3` if needed.
+
+```sh
+git clone --depth 1 --branch v0.3.0 https://github.com/lgyEthan/changeinbox.git
+cd changeinbox
+python examples/create_demo.py ../timeout-client
+code ../timeout-client
 ```
 
-### 4. 결과 가져오기와 결정
+3. In the **timeout-client** window, run **ChangeInbox: Import AI Review**. The picker opens in `.change-review/ai/`. Choose `changes.json`.
+4. Select **C-001**. If you see one editor, click **Compare file**. Click **Verified 1** to inspect the recorded output. [Replay the complete review](examples/README.md).
 
-1. VS Code에서 **ChangeInbox: Import AI Review**를 실행하고 AI가 반환한 `changes.json`을 선택합니다.
-2. 리뷰 지도에서 변경을 고릅니다. 카드의 코드 번호를 누르면 해당 줄로 이동합니다. **관련 변경 → 함께 읽기**는 다른 작업에서 이 값이 어디에 쓰이는지 보여 줍니다. 한 변경 구간에 여러 분기가 있다면 그 아래 안내를 눌러 같은 파일 안의 해당 줄로 이동합니다. 파일 전체의 전후 비교가 필요하면 소스 탭을 활성화하고 **ChangeInbox: Compare with BASE**를 실행합니다.
-3. **Approve**로 승인하고, **Request revision**으로 고칠 내용을 메모합니다. **Reject**와 **Hold**로 반려·보류도 기록할 수 있습니다. 승인했던 코드가 바뀌면 재검토로 표시됩니다.
+If `code` is unavailable, use **File → Open Folder…**. Set `changeReview.python` to the path of your Python executable if VS Code cannot find it. The extension bundles the Python review code and [authoring skill](.agents/skills/changeinbox/SKILL.md).
 
-### 5. 읽은 부분과 AI에 다시 물을 부분 남기기
+## Review your own code
 
-1. 카드의 **검토 묶음**에서 관련 변경의 코드와 판단을 오갑니다. 읽고 판단한 순서대로 각 카드를 승인할 수 있습니다. 묶음에 열린 질문이나 수정 요청이 있으면 승인 수와 함께 **추가 확인** 건수가 남습니다.
-   서로 다른 카드의 코드를 한쪽만 반영하면 실행이 깨지는 경우에는 카드에 함께 배포할 항목이 표시됩니다. 각자 읽은 순서로 승인하고, 최종 후보를 만들 때 이 항목들의 승인·반려가 일치하는지 검사합니다.
-2. **코드에서 보기**의 링크 옆 **메모** 또는 편집기의 **ChangeInbox: Note at Current Line**을 사용합니다. **이해함**, **설명 요청**, **수정 요청** 중에서 고르고 저장합니다. 이전 코드에 붙은 메모에는 소스가 바뀌었다는 표시가 붙습니다.
-3. 카드 위 **AI 요청 만들기**로 현재 묶음의 `FEEDBACK.md`, `SKILL.md`, `review-feedback.json`, `changes.schema.json`을 만듭니다. 같은 저장소를 연 Codex에서는 아래 문구를 쓰고, 별도 채팅에서는 생성된 네 파일을 첨부합니다. **전체 변경** 화면에서 실행하면 열린 요청을 모아 내보냅니다.
+1. Open a trusted Git checkout. Run **ChangeInbox: Prepare AI Review**. Pick `HEAD` for uncommitted edits or the commit immediately before the AI's first change for committed work.
+2. Give the assistant working in that checkout the following request.
 
-```text
-$changeinbox 생성된 FEEDBACK.md, SKILL.md, review-feedback.json과 changes.schema.json을 읽어줘.
-이해함과 승인은 참고하고, 열린 메모마다 해당 줄의 코드와 호출 흐름을
-기준으로 답해줘. 수정 요청에는 구체적인 수정안을 제시해줘.
-이번에는 설명과 수정안만 작성하고, 갱신할 카드와 각 메모의 답변을
-feedback-reply.json으로 돌려줘.
-```
+   > Read .change-review/ai/REQUEST.md and follow the attached ChangeInbox skill in Mode A. Group the edits by decisions I can make independently. Link each step to the diff, separate measured results from open questions, and validate .change-review/ai/changes.json. Leave my source and review decisions untouched.
 
-4. **AI 답변 가져오기**로 `feedback-reply.json`을 선택합니다. 답변은 원래 줄별 메모 아래에 붙습니다. 답을 검토한 뒤 **해결로 표시**를 누릅니다. 코드 수정을 별도로 요청했다면 수정 뒤 바뀐 소스와 카드의 코드 링크를 다시 검토합니다.
+3. Run **ChangeInbox: Import AI Review** and select `changes.json`. Use **Alt+J**, **Alt+K** and **Alt+U** for next, previous and next unreviewed. Pin a card to keep it visible as you scroll.
+4. For a line question, use **Add note → Explain** and **Copy explanation request**. For a design decision across files, use **Hand off review**. [See how the two workflows differ](DEVELOPMENT.md#two-ways-to-continue-a-review).
 
-### 0.2.0에서 AI와 작업 이어가기
+Review files may contain source, paths, notes and command output. Inspect them before sharing. Automatic import of validated replies is off by default. No model provider is built in.
 
-1. 코드 위의 **확인**으로 해당 구간을 기록하거나 **메모**로 질문을 남깁니다. 드래그한 뒤 우클릭하면 ChangeInbox에서 **선택한 코드 설명 요청**, **선택한 코드 수정 요청**, **이해한 부분으로 기록**을 고를 수 있습니다. 선택은 한 구간, 최대 4,000자까지입니다.
-2. 카드의 **AI 피드백 → 설명 요청문 복사**를 눌러 AI에 붙여 넣습니다. AI에게 소스 수정까지 맡기려면 해당 구간에 수정 요청 메모를 저장한 뒤 **코드 수정 요청문 복사**를 사용합니다. 복사 명령은 현재 카드를 대상으로 합니다. 전체 변경 화면에서는 열려 있는 요청들을 대상으로 합니다. **AI 요청 만들기**는 검토 묶음을 내보냅니다.
-3. 첫 요청에서 자동 반영 여부를 선택합니다. 상단의 **자동 반영 / 수동 가져오기**로 변경할 수 있습니다. 사용자 설정 `changeReview.autoImportAiReplies`의 기본값은 꺼짐입니다. 이 기능은 로컬 파일을 읽습니다. 확장이 AI에 메시지를 보내지는 않습니다.
-4. **전체 변경**에서 전달할 메모, 답변 대기, 답변 도착, 재검토, 해결 완료로 필터링합니다. 다시 누르면 필터가 해제됩니다. 답변 대기는 요청문을 복사한 시점부터 계산하며 AI가 읽었는지는 확인할 수 없습니다. 재검토는 카드 수, 나머지는 메모 수입니다.
-5. 답변에서 **추가 질문**을 누르면 이전 질문과 답변이 연결됩니다. 받은 제안을 코드에 적용하려면 **추가 질문 → 수정 요청**으로 저장하고 **코드 수정 요청문 복사**를 누릅니다. 이전 답변은 그대로 유지됩니다. 코드가 바뀌면 **수정 전후 비교**를 펼쳐 살핀 뒤 **해결 및 이 부분 확인**으로 현재 구간만 확인하세요. 대응 구간이 모호하면 먼저 코드와 카드 연결을 갱신합니다.
-6. **이해함**은 읽은 표시입니다. 모든 구간을 확인해도 카드 전체 채택은 카드 하단에서 따로 결정합니다. 선행 변경이나 함께 배포하는 코드가 바뀌면 관련 승인도 재검토합니다.
+## License
 
-## Codex에서 ChangeInbox 스킬 설치하기
-
-스킬의 다섯 가지 전체 답변 예시는 [references 폴더](.agents/skills/changeinbox/references/)에 있습니다. SKILL.md 옆에 이 폴더도 함께 복사하세요.
-
-스킬은 **AI에게 리뷰 설명 작성법을 알려주는 `SKILL.md` 파일**입니다. VS Code 확장은 리뷰 화면을 제공하고, 스킬은 Codex가 `changes.json`을 작성할 때 사용합니다.
-
-1. [ChangeInbox 스킬 파일](.agents/skills/changeinbox/SKILL.md)을 받아 `SKILL.md`로 저장합니다.
-2. 검토할 저장소 안에 `.agents/skills/changeinbox/` 폴더를 만들어 `SKILL.md`를 넣습니다. 여러 저장소에서 쓸 때는 사용자 홈 폴더의 `.agents/skills/changeinbox/SKILL.md`에 저장합니다.
-3. 같은 저장소를 연 Codex에서 `$changeinbox`를 선택하고 **3단계 요청문**을 보냅니다. 목록에 보이지 않으면 Codex를 다시 시작합니다. [Codex 스킬 공식 안내](https://learn.chatgpt.com/docs/build-skills#where-codex-loads-local-skills)
-
-## 예제와 설치 문제
-
-- **작동 화면부터 보고 싶다면** [실행 예제](examples/README.md)를 따라가세요. JavaScript의 기본 요청 제한 시간을 **1초에서 3초**로 바꾼 변경과 원본 측정 결과가 들어 있어, 준비된 `changes.json`을 바로 가져올 수 있습니다.
-- **Python을 찾지 못하면** `python3 --version` 또는 `python --version`으로 확인하고, VS Code 설정 `changeReview.python`에 Python 실행 파일의 경로를 지정합니다.
-- **ChangeInbox 명령이 보이지 않으면** 확장 설치 여부와 저장소 폴더를 열었는지 확인합니다. Restricted Mode에서는 신뢰하는 저장소로 표시된 폴더에서 확장을 사용할 수 있습니다.
-
-<details>
-<summary>실제 VS Code에서 소스와 설명을 함께 보는 화면</summary>
-
-![왼쪽 변경 목록, 가운데 JavaScript 코드, 오른쪽 ChangeInbox의 변경 판단과 승인 버튼](docs/images/review-card.webp)
-
-</details>
-
-[터미널에서 사용하기](DEVELOPMENT.md#터미널에서-사용) · [MIT 라이선스](LICENSE)
-
-## 개발판에서 검토하기
-
-카드 상단의 **파일 전후 비교**로 Git 기준본과 현재 파일을 나란히 엽니다. 왼쪽 목록이나 카드의 코드 링크에서 다음 변경 지점을 골라도 선택한 보기가 이어집니다. **일반 코드 보기**로 돌아갈 수 있고, 작업 공간 설정에서 `changeReview.defaultSourceView`를 `diff`로 지정하면 처음부터 비교 화면으로 시작합니다.
-
-파일 비교를 스크롤하면 화면 중앙에 가까운 변경의 설명이 열립니다. `ChangeInbox` 탭을 우클릭해 **Move into New Window**를 선택하면 설명만 별도 창에 둘 수 있습니다. 한 카드를 계속 읽으려면 **고정(Pin)**을 누릅니다.
-
-카드의 **검토 묶음**에서 관련 변경과 열린 메모를 찾습니다. 최종 배포 후보의 `apply`는 함께 적용하는 데 필요한 코드 의존성과 충돌을 확인합니다.
+[MIT](LICENSE). The bundled example dependency retains [Vercel’s MIT notice](examples/after/vendor/ms/license.md). [Third-party credits](THIRD_PARTY.md).

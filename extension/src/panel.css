@@ -17,7 +17,7 @@ body { margin: 0; padding: 0; }
   white-space: nowrap; text-overflow: ellipsis; font: 12px/1.35 var(--review-font);
 }
 .panel-toolbar #review-setup:not([hidden]) { display: flex; flex-wrap: wrap; gap: 4px; }
-.panel-toolbar .feedback-menu { position: relative; }
+.panel-toolbar .feedback-menu { position: relative; margin-inline-start: auto; }
 .feedback-menu > div {
   position: absolute; inset-inline-end: 0; top: calc(100% + 5px); display: grid; gap: 4px;
   width: max-content; padding: 5px; background: var(--review-panel); border: 1px solid var(--review-border); border-radius: 4px;

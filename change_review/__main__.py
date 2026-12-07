@@ -7,7 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import __version__
+from . import __version__, rounds
 from .feedback import export_feedback, import_feedback
 from .git import commit, relative_file, top_level
 from .handoff import card_lock, import_cards, prepare, save_snapshot, validate_input
@@ -110,7 +110,7 @@ def validate(root, directory, current, execute):
     stored = read_json(directory / "hunks.json")
     report = validate_changes(data, current, collection=is_collection(directory))
     expected_snapshot = {key: current[key] for key in ("base_commit", "files")}
-    if (not isinstance(stored, dict) or stored.get("tool_version") not in ("0.1.8", "0.1.9", __version__)
+    if (not isinstance(stored, dict) or stored.get("tool_version") not in ("0.1.8", "0.1.9", "0.2.0", __version__)
             or stored.get("snapshot_version", 1) != 1
             or any(stored.get(key) != value for key, value in expected_snapshot.items())):
         report["errors"].insert(0, {
@@ -155,6 +155,10 @@ def print_result(command, result):
     elif command == "prepare":
         print(f"Prepared {result['count']} hunk(s) for an external AI")
         print(f"Request: {result['request']}")
+    elif command == "export-handoff":
+        print(f"Exported {result['count']} cards · {result['summary']}")
+    elif command == "check-handoff":
+        print(f"{result['round_id']} · {result['reason']}")
     elif command == "export-feedback":
         print(f"Exported {result['count']} line note(s)\nRequest: {result['request']}\nData: {result['data']}\nSkill: {result['skill']}")
     elif command in ("validate", "validate-reply", "import"):
@@ -242,13 +246,17 @@ def main(argv=None):
     logs = commands.add_parser("evidence", help="read archived probe results")
     handoff = commands.add_parser("prepare", help="export local review input and instructions for an external AI")
     handoff.add_argument("--base", help="initialize with this ref, default HEAD on a fresh checkout")
+    transfer = commands.add_parser("export-handoff", help="save every review decision for the main development chat")
+    transfer.add_argument("--locale", choices=("ko", "en"), help=argparse.SUPPRESS)  # Legacy clients
+    check = commands.add_parser("check-handoff", help="compare a handoff to the live review without updating it")
+    check.add_argument("round_id", nargs="?", default="latest")
     ingest = commands.add_parser("import", help="validate and install a returned changes.json")
     ingest.add_argument("input", type=Path)
     ingest.add_argument("--rebind", action="store_true", help=argparse.SUPPRESS)
     ingest.add_argument("--automatic", action="store_true", help=argparse.SUPPRESS)
     ingest.add_argument("--accept-transitions", action="store_true", help="confirm card splits, merges or retirement")
     ingest.add_argument("--feedback", action="store_true", help="merge revised cards and answers into the existing review")
-    for command in (init, hunks, validation, preview, dashboard, release, revisions, feedback, probe, logs, handoff, ingest):
+    for command in (init, hunks, validation, preview, dashboard, release, revisions, feedback, probe, logs, handoff, transfer, check, ingest):
         command.add_argument("--json", action="store_true", help="emit JSON")
     args = parser.parse_args(argv)
     try:
@@ -283,6 +291,9 @@ def main(argv=None):
 
             result = capture(root, directory, base, change, args.group, args.item, args.independent, confirm, before=before)
             result["ok"] = result["exit_code"] == 0 and result["input_unchanged"]
+        elif args.command in ("export-handoff", "check-handoff"):
+            base = read_base(directory)
+            result = rounds.run(directory, base, check=getattr(args, "round_id", None))
         elif args.command == "apply":
             with card_lock(directory):
                 result = apply_release(root, directory, read_base(directory), check_arguments)

@@ -144,7 +144,7 @@ def test_blanks_remain_patch_context_under_git_configuration(repo):
 @pytest.mark.skipif(os.name == "nt", reason="Uses POSIX symlinks and filenames with control characters")
 def test_unusual_paths_and_symlink_type_change(repo):
     repo.put("swap", b"old\n")
-    original = "파일 with\ttab\nand newline"
+    original = "café with\ttab\nand newline"
     repo.put(original, b"old\n")
     base = repo.commit()
     (repo.root / "swap").unlink()

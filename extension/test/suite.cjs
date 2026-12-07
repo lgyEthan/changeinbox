@@ -152,7 +152,7 @@ async function run() {
   if (process.env.CHANGE_REVIEW_TEST_DEMO === "1") {
     await command("import", vscode.Uri.file(path.join(dir, "ai", "changes.json")));
     const api = await ext.activate();
-    assert.equal(Object.keys(api.state().states).length, 2);
+    assert.equal(Object.keys(api.state().states).length, 4);
     await until(() => api.state().ready, "The demo Webview did not load");
     await command("select", "C-001");
     await until(async () => (await api.inspect()).id === "C-001", "The example card did not render");
@@ -163,7 +163,37 @@ async function run() {
     });
     await api.inspect("approve");
     await until(() => api.state().states["C-001"] === "approved", "The example could not be approved");
-    console.log("Public example passed: cards imported, timeout measurements opened in the Webview, approval saved.");
+    await command("select", "C-002");
+    await until(async () => (await api.inspect()).id === "C-002", "Default documentation did not open");
+    await api.inspect("approve");
+    await until(() => api.state().states["C-002"] === "approved", "Document approval was lost");
+    await command("select", "C-003");
+    await until(async () => (await api.inspect()).id === "C-003", "The parser card did not open");
+    const parser = await api.inspect("openOutput");
+    assert.equal(parser.hunkToggles.length, 2);
+    assert.deepEqual(JSON.parse(parser.output), {
+      before: {seconds: null, number: 500, typo: null}, after: {seconds: 2000, number: 500, typo: null},
+    });
+    const cards = JSON.parse(await readFile(path.join(dir, "changes.json"), "utf8")).changes;
+    const [implementation, test] = cards.find(c => c.id === "C-003").hunks;
+    await api.receive({type: "decideHunk", id: "C-003", hunkId: test, decision: "approved", note: ""});
+    const text = "Reject invalid durations instead of silently using the default.";
+    await api.receive({type: "saveFeedback", id: "C-003", hunkId: implementation,
+      side: "new", line: 4, kind: "revision", text});
+    await command("select", "C-004");
+    await until(async () => (await api.inspect()).id === "C-004", "The guide did not open");
+    await api.receive({type: "decide", id: "C-004", decision: "hold", note: "",
+      overrides: {numeric_impact_unverified: false}});
+    const round = await command("exportHandoff");
+    const review = JSON.parse(await readFile(round.data, "utf8"));
+    assert.deepEqual(review.counts, {approved: 2, partial: 1, hold: 1});
+    assert.equal(round.requests, 1);
+    assert.match(round.prompt, /Discuss only/u);
+    const summary = await readFile(round.summary, "utf8");
+    assert.ok(summary.includes(text) && summary.includes("confirmed 1/2"));
+    assert.ok(summary.includes("Default timeout") && summary.includes("Duration strings"));
+    console.log("Public example passed: two measurements, task approvals, partial review, line request and discussion handoff.");
+
     return;
   }
   await command("prepare", "HEAD");
@@ -353,8 +383,16 @@ async function run() {
   await until(() => api.state().states["C-002"] === "revise", "The revision button did not update state");
   decisions = JSON.parse(await readFile(path.join(dir, "decisions.json"), "utf8"));
   assert.equal(decisions.decisions["C-002"].note, "Name the route.");
+  const transfer = await command("copyHandoff");
+  assert.equal(transfer.count, 4);
+  assert.equal(await vscode.env.clipboard.readText(), transfer.prompt);
+  const allCards = JSON.parse(await readFile(transfer.data, "utf8"));
+  assert.equal(allCards.cards.find(c => c.id === "C-002").record.note, "Name the route.");
+  const history = JSON.parse(await readFile(path.join(path.dirname(transfer.data), "discussion.json"), "utf8"));
+  assert.equal(history.notes.find(n => n.id === note.id).status, "resolved");
   const editor = await vscode.window.showTextDocument(source, vscode.ViewColumn.One);
   assert.ok(await editor.edit((edit) => edit.replace(editor.document.lineAt(0).range, "export const getPath = () => '/v3/tasks';")));
+  await assert.rejects(() => command("copyHandoff"), /on disk/);
   assert.ok(await editor.document.save());
   await until(() => api.state().states["C-001"] === "stale", "Edited source did not invalidate approval", 20000);
   // C-003 requires C-001, so editing C-001 must cascade stale to approved C-003 automatically!
@@ -366,6 +404,12 @@ async function run() {
   await writeFile(source.fsPath, changed);
   await assert.rejects(() => api.receive(decision("C-003")), /changed on disk|Link the current hunks|Confirm that you reviewed/u);
   assert.equal(api.state().states["C-003"], "stale", "An out-of-editor edit was approved against cached hunks");
+  const exported = await command("exportHandoff");
+  const summary = JSON.parse(await readFile(exported.data, "utf8"));
+  assert.equal(summary.delta.previous, transfer.round_id);
+  assert.ok(summary.delta.source_changed);
+  assert.equal(summary.cards.find(c => c.id === "C-003").state, "stale");
+  console.log("Complete review handoff passed: all four cards, resolved reply, unsaved buffer guard and live delta");
   console.log("VS Code passed: free approval order, group jumps, line note, live-context, copyAiPrompt, scoped AI export, merged reply, reviewer resolution, conflicts and cascading stale");
 }
 

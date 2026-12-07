@@ -244,6 +244,11 @@ export class Repository {
         ...(automatic ? ["--automatic"] : []), ...(transitions ? ["--accept-transitions"] : [])]);
   }
 
+  exportHandoff() {
+    return this.handoff<{summary: string; data: string; count: number; prompt: string; round_id: string}>(
+      ["export-handoff"]);
+  }
+
   exportFeedback(ids: string[], includeSelection = false) {
     return this.handoff<{request: string; data: string; count: number}>(
       ["export-feedback", ...(includeSelection ? ["--include-selection"] : []), ...ids.flatMap((id) => ["--change", id])]);

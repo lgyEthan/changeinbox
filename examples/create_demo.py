@@ -17,39 +17,7 @@ from change_review.hunks import snapshot
 from change_review.storage import write_json
 
 
-BASE_SOURCE = """export function timeoutMs(options = {}) {
-  return options.timeoutMs ?? 1000;
-}
-"""
-BASE_README = """# Client settings
-
-The client uses a default request timeout.
-"""
-PROBE = """# Compare real module calls in BASE and the working tree.
-import json
-import subprocess
-from pathlib import Path
-from tempfile import TemporaryDirectory
-
-config = json.loads(Path(".change-review/config.json").read_text(encoding="utf-8"))
-before = subprocess.check_output(["git", "show", config["base_commit"] + ":src/client.mjs"])
-after = Path("src/client.mjs").resolve()
-call = '''
-const {timeoutMs} = await import(process.argv[1]);
-console.log(JSON.stringify({default: timeoutMs(), override: timeoutMs({timeoutMs: 500})}));
-'''
-with TemporaryDirectory() as work:
-    old = Path(work) / "before.mjs"
-    old.write_bytes(before)
-    observed = {
-        label: json.loads(subprocess.check_output(["node", "--input-type=module", "-e", call, file.as_uri()]))
-        for label, file in (("before", old), ("after", after))
-    }
-print(json.dumps(observed), flush=True)
-# Set expectations from the chosen default and input instead of reusing either module.
-assert observed == {"before": {"default": 1000, "override": 500},
-                    "after": {"default": 3000, "override": 500}}
-"""
+EXAMPLES = Path(__file__).resolve().parent
 
 
 def write(root, name, content):
@@ -59,68 +27,88 @@ def write(root, name, content):
 
 
 def make_cards(current):
-    settings = next(file for file in current["files"] if file["path"] == "src/client.mjs")["hunks"][0]["id"]
-    docs = next(file for file in current["files"] if file["path"] == "README.md")["hunks"][0]["id"]
-    first = {
-        "id": "C-001", "title": "요청 제한 시간의 기본값을 3초로 바꾼다",
-        "type": "behavior", "tier": "A", "tier_reason": "인자 없이 호출할 때 반환값이 바뀐다.",
-        "numeric_impact": "confirmed", "compat_path": "호출자가 직접 넘긴 제한 시간은 유지된다.",
-        "story": "요청 제한 시간", "hunks": [settings],
-        "headline": {
-            "changed": "호출자가 시간을 지정하지 않으면 3초를 사용한다.",
-            "impact": "기본값은 1000→3000ms다. 직접 지정한 500ms는 유지된다.",
-            "decision": "timeoutMs()가 생략된 옵션에 3초를 반환하도록 바꿀까?",
-        },
-        "problem": {
-            "as_is": "기준 버전은 호출자가 값을 생략하면 1000을 반환한다.",
-            "trigger_example": {"input": "timeoutMs()와 timeoutMs({timeoutMs: 500})",
-                                "old_result": "1000ms, 500ms", "new_result": "3000ms, 500ms"},
-            "no_example_reason": None, "solution": "생략 시 사용하는 값만 3000ms로 바꾼다.", "basis": "measured",
-        },
-        "walkthrough": [{"hunk": settings, "role": "값이 없을 때 사용할 제한 시간을 정한다.",
-                         "before": "기본값으로 1000ms를 반환했다."}],
-        "compare": [
-            {"item": "값 생략", "before": "1000ms", "after": "3000ms", "changes": "yes"},
-            {"item": "500ms 직접 지정", "before": "500ms", "after": "500ms", "changes": "no"},
-        ],
-        "verified": [{"claim": "같은 두 호출에서 기본값만 바뀌었다.",
-                      "evidence": {"kind": "measurement", "ref": "python .change-review/ai/timeout_probe.py",
-                                   "before": None, "after": None}}],
-        "unverified": [{"claim": "실제 네트워크 요청이 얼마나 더 오래 대기하는지는 미측정이다.",
-                        "how_to_verify": "응답이 2초 걸리는 HTTP 테스트 서버를 두고 호출 종료 시각을 비교한다.",
-                        "cmd": None}],
-        "risk": {"symptom": "느린 서비스 호출에서 실패가 예전보다 늦게 나타난다.",
-                 "how_to_notice": "호출에 설정된 제한 시간과 실제 경과 시간을 함께 기록한다.",
-                 "rollback": "easy", "rollback_note": "기본값을 1000ms로 복원하거나 호출부에서 명시한다."},
-        "alternatives": [], "no_alternatives_record": True, "requires": [], "conflicts": [],
-        "checks": [], "corrections": [], "glossary": [], "widget": None,
-    }
-    second = {
-        "id": "C-002", "title": "README에 새 기본값과 재정의 방법을 적는다",
-        "type": "refactor", "tier": "C", "tier_reason": "README만 바뀐다.", "numeric_impact": "none",
-        "compat_path": None, "story": "요청 제한 시간", "hunks": [docs],
-        "headline": {
-            "changed": "README에서 기본 대기 시간과 호출자가 덮어쓰는 방법을 알려 준다.",
-            "impact": "실행 코드는 그대로이며 문서의 기본값은 C-001에 의존한다.",
-            "decision": "기본값과 재정의 방법을 이 설명대로 함께 공개할까?",
-        },
-        "problem": {"as_is": "기준 문서에는 기본 시간이나 재정의 방법이 없다.",
-                    "trigger_example": None, "no_example_reason": "문서 변경만 검토한다.",
-                    "solution": "설정 단위와 예외 조건을 한곳에 적는다.", "basis": "author_explanation"},
-        "walkthrough": [{"hunk": docs, "role": "기본 설정과 재정의 방법을 설명한다.",
-                         "before": "기본값을 쓴다는 사실만 덧붙였다."}],
-        "compare": [], "verified": [], "unverified": [],
-        "risk": {"symptom": "문서와 실제 기본 대기 시간이 달라질 수 있다.",
-                 "how_to_notice": "코드에서 기본값을 읽어 문서의 숫자와 대조한다.",
-                 "rollback": "easy", "rollback_note": "README 문장만 되돌린다."},
-        "alternatives": [], "no_alternatives_record": True, "requires": ["C-001"], "conflicts": [],
-        "checks": [], "corrections": [], "glossary": [], "widget": None,
-    }
-    for card in (first, second):
-        card["review_group"] = "요청 제한 시간"
-    second["require_reasons"] = [{"id": "C-001", "reason": "README의 3000ms 기본값은 호출자가 옵션을 생략했을 때의 반환값과 일치해야 한다."}]
-    return {"schema_version": 2, "stories": [{"name": "요청 제한 시간",
-        "description": "호출 시 적용되는 기본값과 그 값을 사용자에게 약속하는 README를 함께 읽는다."}], "changes": [first, second]}
+    by_path = {f["path"]: f["hunks"][0]["id"] for f in current["files"]}
+    groups = ("Default timeout", "Duration strings")
+    cards = []
+
+    def add(title, kind, tier, reason, headline, steps, problem, risk, *,
+            probe=None, example=None, compare=(), dependency=None):
+        group = groups[len(cards) // 2]
+        card = {
+            "id": f"C-{len(cards) + 1:03d}", "title": title, "type": kind,
+            "tier": tier, "tier_reason": reason, "numeric_impact": "confirmed" if probe else "none",
+            "compat_path": "Numeric timeouts still use milliseconds." if probe else None,
+            "story": group, "review_group": group,
+            "hunks": [by_path[path] for path, _, _ in steps],
+            "headline": dict(zip(("changed", "impact", "decision"), headline)),
+            "problem": {
+                "as_is": problem[0], "solution": problem[1],
+                "basis": "measured" if example else "author_explanation",
+                "trigger_example": dict(zip(("input", "old_result", "new_result"), example)) if example else None,
+                "no_example_reason": None if example else "This edit only changes documentation.",
+            },
+            "walkthrough": [{"hunk": by_path[path], "role": role, "before": old}
+                            for path, role, old in steps],
+            "compare": [dict(zip(("item", "before", "after", "changes"), row)) for row in compare],
+            "verified": [], "unverified": [],
+            "risk": {"symptom": risk[0], "how_to_notice": risk[1],
+                     "rollback": "easy", "rollback_note": risk[2]},
+            "alternatives": [], "no_alternatives_record": True, "requires": [], "conflicts": [],
+            "checks": [], "corrections": [], "glossary": [], "widget": None,
+        }
+        if probe:
+            card["verified"].append({"claim": probe[1], "evidence": {
+                "kind": "measurement", "ref": f"python .change-review/ai/{probe[0]}_probe.py",
+                "before": None, "after": None}})
+        if dependency:
+            card["requires"].append(dependency[0])
+            card["require_reasons"] = [{"id": dependency[0], "reason": dependency[1]}]
+        cards.append(card)
+
+    add("Raise the default timeout to 3 seconds", "behavior", "A",
+        "Requests without an explicit timeout get a different value.",
+        ("The client sets a 3-second limit when you omit the timeout.",
+         "The default rises from 1000 to 3000 ms. A 500 ms override still wins.",
+         "Should every caller without an override wait two seconds longer?"),
+        [("src/client.mjs", "Set the fallback used when no timeout was supplied.", "The fallback was 1000 ms.")],
+        ("The client selected a one-second timeout when no value was set.",
+         "Give requests two more seconds unless the caller specifies a timeout."),
+        ("Failures may surface later.", "Check elapsed time on a slow endpoint.", "Restore the 1000 ms default."),
+        probe=("timeout", "The default changed from 1000 to 3000 ms. An explicit 500 ms was preserved."),
+        example=("No options, then a 500 ms override", "1000 ms, 500 ms", "3000 ms, 500 ms"),
+        compare=[("Omitted", "1000 ms", "3000 ms", "yes"), ("Override", "500 ms", "500 ms", "no")])
+    add("Document the new default", "refactor", "C", "Only the README changes.",
+        ("The README now states the default and names the override.",
+         "Readers see 3000 ms. No executable code changes in this card.",
+         "Does the README match the default you want to ship?"),
+        [("README.md", "Tell callers when to set their own timeout.", "No default value was given.")],
+        ("Readers had to look up the value in source.", "Show the default next to the override."),
+        ("Docs may promise the wrong timeout.", "Compare with the client.", "Revert the README line."),
+        dependency=("C-001", "The documented 3000 ms must match the client fallback."))
+    add("Accept timeouts like “2s”", "feature", "B", "Only callers passing strings see a new result.",
+        ("Callers can pass “2s” instead of 2000 milliseconds.",
+         "“2s” now returns 2000. A typo like “oops” still falls back to the default.",
+         "Should an invalid duration raise an error instead?"),
+        [("src/duration.mjs", "Parse duration strings before the numeric check.", "Every string fell back to the default."),
+         ("test/duration.test.mjs", "Check that “2s” means 2000 milliseconds.", "Only numeric input was tested.")],
+        ("The parser ignored a timeout written as “2s”.", "Convert a positive duration with ms and keep numeric inputs unchanged."),
+        ("A typo can silently change how long a request waits.", "Try “oops” and check for a null result.",
+         "Remove the string branch and its test."),
+        probe=("duration", "“2s” returned 2000 ms. Both parsers returned null for “oops”."),
+        example=("parseTimeout with “2s”", "null", "2000"),
+        compare=[("“2s”", "null", "2000", "yes"), ("500", "500", "500", "no"), ("“oops”", "null", "null", "no")])
+    add("Show how to specify seconds", "refactor", "C", "Only the usage guide changes.",
+        ("The guide adds “2s” beside the numeric example.",
+         "The example promises that “2s” and 2000 mean the same thing.",
+         "Should the guide cover invalid strings before we publish it?"),
+        [("docs/timeouts.md", "Show equivalent string and numeric inputs.", "The guide showed milliseconds only.")],
+        ("The guide did not mention strings.", "Show a two-second timeout in both forms."),
+        ("Readers may use strings in an older client.", "Check the example against the parser.", "Remove the example."),
+        dependency=("C-003", "The guide relies on the parser accepting seconds."))
+    return {"schema_version": 2, "stories": [
+        {"name": groups[0], "description": "Review what happens when no timeout is given. Check the README against the fallback."},
+        {"name": groups[1], "description": "Follow a string from the parser to its test. Decide how the guide should describe invalid input."},
+    ], "changes": cards}
 
 
 def create_demo(root, prepare_only=False):
@@ -140,14 +128,14 @@ def create_demo(root, prepare_only=False):
     git("config", "user.name", "ChangeInbox Demo")
     git("config", "user.email", "demo@example.invalid")
     git("config", "core.autocrlf", "false")
-    write(root, "README.md", BASE_README)
-    write(root, "src/client.mjs", BASE_SOURCE)
+    shutil.copytree(EXAMPLES / "before", root, dirs_exist_ok=True)
+    # Both Git revisions contain the unchanged dependency. Only client edits belong in the diff.
+    shutil.copytree(EXAMPLES / "after" / "vendor", root / "vendor")
     git("add", ".")
     git("commit", "--quiet", "-m", "Baseline request settings")
     base = git("rev-parse", "HEAD")
     git("switch", "--quiet", "-c", "demo-review")
-    write(root, "src/client.mjs", BASE_SOURCE.replace("1000", "3000"))
-    write(root, "README.md", BASE_README + "The default is 3000 ms. Pass timeoutMs to override it.\n")
+    shutil.copytree(EXAMPLES / "after", root, dirs_exist_ok=True)
     write(root, ".change-review/.gitignore", "*\n")
     directory = root / ".change-review"
     write_json(directory / "config.json", {"base_commit": base, "test_command": None,
@@ -156,12 +144,15 @@ def create_demo(root, prepare_only=False):
     result = prepare(directory, current)
     if not prepare_only:
         cards = make_cards(current)
-        write(root, ".change-review/ai/timeout_probe.py", PROBE)
-        observed = capture(root, directory, base, cards["changes"][0], "verified", 1, True,
-                           lambda _command: None, before=current)
-        if observed["exit_code"] or not observed["input_unchanged"]:
-            raise RuntimeError("Demo probe failed: " + observed["stderr"])
-        cards["changes"][0]["verified"][0]["evidence"].update(json.loads(observed["stdout"]))
+        for index, name in ((0, "timeout"), (2, "duration")):
+            probe = name + "_probe.py"
+            shutil.copyfile(EXAMPLES / probe, directory / "ai" / probe)
+            card = cards["changes"][index]
+            observed = capture(root, directory, base, card, "verified", 1, True,
+                               lambda _command: None, before=current)
+            if observed["exit_code"] or not observed["input_unchanged"]:
+                raise RuntimeError("Demo probe failed: " + observed["stderr"])
+            card["verified"][0]["evidence"].update(json.loads(observed["stdout"]))
         response = directory / "ai/changes.json"
         write_json(response, cards)
         _, report = validate_input(response, current)

@@ -1,5 +1,7 @@
 {
   "explain": "Explain Selected Code",
   "revise": "Request Changes to Selected Code",
-  "understand": "Mark Selection Understood"
+  "understand": "Mark Selection Understood",
+  "copyHandoff": "ChangeInbox: Copy Development Handoff",
+  "exportHandoff": "ChangeInbox: Export Complete Review"
 }

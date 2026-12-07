@@ -66,7 +66,7 @@ def test_invalid_author_records(described, case, expected):
     if case == "shape":
         data["schema_version"] = 1
     elif case == "title":
-        first["title"] = "글" * 61
+        first["title"] = "é" * 61
     elif case == "legacy-summary":
         first["summary"] = "v1 field"
     elif case == "missing-evidence":
@@ -106,7 +106,7 @@ def test_warnings_allow_validation_and_measurement_accepts_zero(repo, described)
     _, current, data = described
     record = data["changes"][0]
     record["numeric_impact"] = "possible"
-    record["title"] = "재시도 개선"
+    record["title"] = "Improve retries"
     write_json(repo.review / "changes.json", data)
     result = repo.cli("validate", "--json")
     assert result.returncode == 0
@@ -116,7 +116,7 @@ def test_warnings_allow_validation_and_measurement_accepts_zero(repo, described)
     measurable = {"kind": "measurement", "ref": "compare.py run 1", "before": 0, "after": 0}
     record["verified"].append({"claim": "Output is equal in this fixture.", "evidence": measurable})
     assert [w["code"] for w in validate_changes(data, current)["warnings"]] == ["evaluative-wording"]
-    record["title"] = "오차 0으로 개선"
+    record["title"] = "Improve to 0 errors"
     assert validate_changes(data, current) == {"errors": [], "warnings": []}
     measurable["after"] = ""
     assert {w["code"] for w in validate_changes(data, current)["warnings"]} == {"numeric-impact-unverified", "evaluative-wording"}
@@ -200,7 +200,7 @@ def test_invalid_file_fails_validate_command(described, repo, case):
     _, _, data = described
     first, second = data["changes"]
     if case == "title":
-        first["title"] = "한" * 61
+        first["title"] = "ø" * 61
     elif case == "evidence":
         first["verified"][0]["evidence"] = {}
     elif case == "membership":
@@ -234,9 +234,9 @@ def test_v2_valid_and_invalid_examples(described, case):
     c["walkthrough"].append({"hunk": other["hunks"][0], "role": "Use the result.", "before": "Read directly."})
     c["hunks"].extend(other["hunks"])
     data["changes"].remove(other)
-    c["glossary"] = [{"term": "S", "plain": "정" * 80, "example": "A one-attempt retry budget."}]
+    c["glossary"] = [{"term": "S", "plain": "ñ" * 80, "example": "A one-attempt retry budget."}]
     c["compare"][0]["changes"] = "no"
-    c["headline"] = {k: ch * 100 for k, ch in zip(("changed", "impact", "decision"), "가나다")}
+    c["headline"] = {k: ch * 100 for k, ch in zip(("changed", "impact", "decision"), "áéú")}
     data["stories"] = [{"name": "Requests", "description": "Choose a source. Then identify pairs."}]
     p = c["problem"]
     if case in ("tier-c-numeric", "tier-c-numeric-confirmed"):
@@ -257,13 +257,13 @@ def test_v2_valid_and_invalid_examples(described, case):
     elif case in ("diff", "commit"):
         c["verified"][0]["evidence"]["kind"] = case
     elif case in c["headline"]:
-        c["headline"][case] += "글"
+        c["headline"][case] += "é"
     elif case in ("role", "before"):
-        c["walkthrough"][0][case] = "글" * 71
+        c["walkthrough"][0][case] = "é" * 71
     elif case == "term":
-        c["glossary"][0]["plain"] += "글"
+        c["glossary"][0]["plain"] += "é"
     elif case == "problem-length":
-        p["as_is"] += "글"
+        p["as_is"] += "é"
     elif case == "both-reasons":
         p["no_example_reason"] = "Also no example"
     elif case == "neither-reason":
@@ -287,7 +287,7 @@ def test_v2_valid_and_invalid_examples(described, case):
     assert validate_changes(data, current)["errors"], case
 
 
-@pytest.mark.parametrize("case", ["similarity", "missing-cmd", "blank-cmd", "null-cmd", "개선", "최적화", "명확해진다", "일관성", "유연", "강화"])
+@pytest.mark.parametrize("case", ["similarity", "missing-cmd", "blank-cmd", "null-cmd", "Improve", "optimize", "optimisation", "enhancement", "improving", "enhance"])
 def test_v2_warnings_describe_editorial_issues(described, case):
     _, current, data = described
     c = data["changes"][0]
@@ -313,16 +313,16 @@ def test_v2_warnings_describe_editorial_issues(described, case):
 
 @pytest.mark.parametrize("sentence, evaluative", [
     ("Pass the optimizer to the caller.", False),
-    ("optimizer를 호출한다.", False),
-    ("공개판에 같은 최적화기가 없다.", False),
-    ("좌표 최적화에는 이 단계가 없었다.", False),
-    ("호출 비용을 최적화했다.", True),
+    ("Call the optimizer.", False),
+    ("There is no equivalent optimiser.", False),
+    ("The coordinate optimizer skipped this step.", False),
+    ("Optimized call overhead.", True),
     ("The runner configures two optimisers.", False),
     ("Optimize the retry path.", True),
     ("The retry path is optimised.", True),
     ("This adds retry optimization.", True),
-    ("optimized라고 표시한다.", True),
-    ("재시도 경로를 최적화한다.", True),
+    ("Marked as optimized.", True),
+    ("Optimizing retries.", True),
 ])
 def test_optimizer_wording_and_repeated_evaluative_sentences(described, sentence, evaluative):
     _, current, data = described

@@ -1,22 +1,23 @@
 # ChangeInbox
 
-AI가 수정한 Git 변경을 소스와 나란히 검토하고 변경별로 승인·수정 요청·반려·보류를 기록하는 VS Code 확장입니다.
+Review AI edits by task in VS Code. Open a card beside the Git diff, follow it across files, confirm individual steps and decide what to keep. Take your decisions and line notes back to the AI chat where the work began.
 
-1. Git 저장소를 열고 **ChangeInbox: Prepare AI Review**를 실행합니다. 아직 커밋되지 않은 수정에는 `HEAD`, 이미 커밋한 수정에는 변경 전 커밋을 기준으로 선택합니다.
-2. `.change-review/ai/`의 `REQUEST.md`, `review-input.json`, `changes.schema.json`, `SKILL.md`를 사용 중인 AI에게 전달합니다.
-3. **ChangeInbox: Import AI Review**로 돌아온 `changes.json`을 가져옵니다. 검토 지도에서 변경을 고르고 소스와 설명을 함께 확인합니다.
+[See the walkthrough and screenshots](https://github.com/lgyEthan/changeinbox#readme) · [Try the JavaScript example](https://github.com/lgyEthan/changeinbox/tree/v0.3.0/examples)
 
-카드 상단에서 변경 내용, 영향, 판단할 점을 확인하세요. 검증 건수를 누르면 실행 기록과 남은 확인 항목으로 이동합니다. 낮은 패널에서는 **문제와 해결**을 열어 배경 설명을 확인할 수 있습니다. **코드에서 보기**의 링크를 읽기 순서대로 따라가고, 링크 옆 **메모**에 질문이나 수정 요청을 남기세요. **AI 피드백** 메뉴의 **AI 요청 만들기**로 현재 묶음의 메모와 판단을 내보내고, **AI 답변 가져오기**로 답변을 원래 메모에 연결합니다.
+## Review your first change
 
-**관련 변경**을 열면 검토 묶음, 코드 의존성, 릴리스 단위의 구성원을 확인할 수 있습니다. **함께 읽기**는 연결된 입력이나 결과를 따라갈 때 사용하세요. 카드는 원하는 순서로 판단할 수 있습니다. 릴리스할 때 단위 전체를 승인하면 포함되고, 전체를 반려하면 제외됩니다.
+1. Open a trusted Git checkout in VS Code 1.100 or later. Install Git and Python 3.9 or later. The extension bundles the review CLI and authoring skill. Set `changeReview.python` to your Python executable if needed.
+2. Run **ChangeInbox: Prepare AI Review**. Choose the commit before the edits. Use `HEAD` if all edits are uncommitted.
+3. Ask the coding assistant working in this checkout to follow `.change-review/ai/REQUEST.md` and write `.change-review/ai/changes.json`. Inspect the files before sharing them outside your machine.
+4. Run **ChangeInbox: Import AI Review** and select that JSON file. Choose a change. Click a numbered step to reach the corresponding code. Use **Compare file** to show the diff.
+5. Select **OK** for a step you understand. Use **Add note** for a question or a revision request. Choose **Approve**, **Request revision**, **Reject** or **Hold** for the entire card. Approvals stay local. They do not merge or push code.
 
-Git과 Python 3.9 이상이 필요합니다. Python을 찾지 못하면 `changeReview.python`에 실행 파일의 절대 경로를 입력합니다. Codex용 설명 작성 스킬이 VSIX에 포함됩니다.
+## Return to the original conversation
 
-### AI와 작업 이어가기
+**Hand off review** saves the review under `.change-review/handoff/` and copies a discussion prompt. Paste it into your original chat. The assistant needs access to the named review folder. The prompt asks it to check the snapshot and discuss the work first. Authorize edits separately.
 
-1. 코드 위의 **확인**으로 해당 구간을 기록하거나 **메모**로 질문을 남깁니다. 드래그한 뒤 우클릭하면 ChangeInbox에서 **선택한 코드 설명 요청**, **선택한 코드 수정 요청**, **이해한 부분으로 기록**을 고를 수 있습니다. 선택은 한 구간, 최대 4,000자까지입니다.
-2. 카드의 **AI 피드백 → 설명 요청문 복사**를 눌러 AI에 붙여 넣습니다. 소스를 직접 고치려면 수정 메모를 저장한 뒤 **코드 수정 요청문 복사**를 사용합니다. 복사 명령은 현재 카드를 대상으로 합니다. 전체 변경 화면에서는 열려 있는 요청들을 대상으로 합니다. **AI 요청 만들기**는 검토 묶음을 내보냅니다.
-3. 첫 요청에서 자동 반영 여부를 선택합니다. 상단의 **자동 반영 / 수동 가져오기**로 변경할 수 있습니다. 사용자 설정 `changeReview.autoImportAiReplies`의 기본값은 꺼짐입니다. 이 기능은 로컬 파일을 읽습니다. 확장이 AI에 메시지를 보내지는 않습니다.
-4. **전체 변경**에서 전달할 메모, 답변 대기, 답변 도착, 재검토, 해결 완료로 필터링합니다. 다시 누르면 필터가 해제됩니다. 답변 대기는 요청문을 복사한 시점부터 계산하며 AI가 읽었는지는 확인할 수 없습니다. 재검토는 카드 수, 나머지는 메모 수입니다.
-5. 답변에서 **추가 질문**을 누르면 이전 질문과 답변이 연결됩니다. 설명 또는 수정 요청으로 기록하고 새 요청문을 복사합니다. 코드가 바뀌면 **수정 전후 비교**를 펼쳐 살핀 뒤 **해결 및 이 부분 확인**으로 현재 구간만 확인하세요. 대응 구간이 모호하면 먼저 코드와 카드 연결을 갱신합니다.
-6. **이해함**은 읽은 표시입니다. 모든 구간을 확인해도 카드 전체 채택은 카드 하단에서 따로 결정합니다. 선행 변경이나 함께 배포하는 코드가 바뀌면 관련 승인도 재검토합니다.
+For a focused question, use **AI feedback → Copy explanation request**. Import the response with **Import AI reply**. Automatic import of validated replies is optional and off by default. ChangeInbox does not send code to an AI service.
+
+**Alt+J** and **Alt+K** move between changes. **Alt+U** jumps to the next unreviewed card.
+
+[Documentation](https://github.com/lgyEthan/changeinbox) · [Report a problem](https://github.com/lgyEthan/changeinbox/issues) · [MIT license](https://github.com/lgyEthan/changeinbox/blob/main/LICENSE)

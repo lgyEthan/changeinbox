@@ -218,6 +218,17 @@ def install_cards(directory, data, current, *, transitions=None):
     result["count"] = 0
     if result["ok"]:
         original = read_json(directory / "changes.json", optional=True) or {"changes": []}
+        # Replacing a full card set must not erase or rewrite an earlier conversation.
+        previous_answers = {c["id"]: c.get("feedback_answers", []) for c in original["changes"]}
+        for card in data["changes"]:
+            previous = previous_answers.get(card["id"], [])
+            if previous:
+                known = {a["note_id"]: a for a in previous}
+                for answer in card.get("feedback_answers", []):
+                    if answer["note_id"] in known and answer != known[answer["note_id"]]:
+                        raise ReviewError("Cannot overwrite a previous answer. Use a follow-up note.")
+                    known[answer["note_id"]] = answer
+                card["feedback_answers"] = list(known.values())
         updates = {}
         remaining = {c["id"] for c in data["changes"]}
         removed = [c for c in original["changes"] if c["id"] not in remaining]

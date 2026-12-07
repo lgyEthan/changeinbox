@@ -232,7 +232,7 @@ body.vscode-light, body.vscode-high-contrast-light, :root[data-theme="light"] {
 .headlines .question {
   margin-top: 2px; padding: 7px 8px; background: var(--review-reason);
   border-inline-start: 2px solid var(--review-link);
-  grid-template-columns: 50px minmax(0, 1fr);
+  grid-template-columns: minmax(60px, max-content) minmax(0, 1fr);
 }
 .headlines .question dt { color: var(--review-fg); }
 .review-card :is(.headlines, .problem-body, .guide-item, .map-question, .map-check) { word-break: keep-all; overflow-wrap: anywhere; }

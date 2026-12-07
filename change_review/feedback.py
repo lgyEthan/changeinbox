@@ -132,9 +132,6 @@ def export_feedback(directory, current, ids, *, include_selection=False):
             files.append({**{key: value for key, value in entry.items() if key not in {"patch_base64", "hunks"}},
                           "hunks": visible})
 
-    config = read_json(directory / "config.json", optional=True)
-    presentation = config.get("presentation") if isinstance(config, dict) else None
-    korean = isinstance(presentation, dict) and presentation.get("locale") == "ko"
     skill = skill_text()
     ai = directory / "ai"
     if ai.is_symlink():
@@ -169,27 +166,15 @@ def export_feedback(directory, current, ids, *, include_selection=False):
             "Add feedback_answers entries with the original note_id and a specific answer. Preserve card IDs and current code links.",
             "If a note is outdated, identify the original question and the corresponding current code before making a claim.",
             "When automatic import is enabled VS Code imports the completed reply. Otherwise I will use ChangeInbox: Import AI Feedback Reply and close each note after reviewing it."]
-    if korean:
-        instructions = ["첨부한 SKILL.md를 적용해줘. FEEDBACK.md, review-feedback.json, changes.schema.json을 읽어줘.",
-                        "이해함·hunk별 승인 기록과 현재 VS Code 포커스를 맥락으로 참고하고, 열린 질문마다 짚어둔 코드와 호출 경로를 근거로 답해줘.",
-                        "이미 승인된 hunk는 꼭 필요한 경우가 아니면 건드리지 말고, 수정이 불가피하면 변경 이유와 영향받는 기존 승인 항목을 분명히 적어줘.",
-                        "BASE 메모는 old_no와 이름 변경 전 경로를, 작업 트리 메모는 new_no와 현재 경로를 가리켜.",
-                        "수정 요청에는 구체적인 수정안을 제시해줘. 내가 코드 수정도 요청한 경우에는 소스를 직접 수정한 뒤 `python -m change_review hunks --no-write --json`으로 최신 hunk ID·줄 번호를 맞춰 영향받은 카드를 함께 갱신해줘.",
-                        "이전 소스에 남긴 메모는 원래 질문과 현재 대응 코드를 찾아 답해줘.",
-                        "갱신한 카드의 전체 레코드만 schema_version 2의 feedback-reply.json으로 돌려줘.",
-                        "카드 ID와 코드 링크를 유지하고, feedback_answers에 원래 note_id와 각 답변을 적어줘.",
-                        "자동 가져오기가 켜져 있으면 VS Code가 답변을 읽고, 꺼져 있으면 내가 AI 답변 가져오기로 읽고, 해결된 메모와 재검토 항목을 직접 확인할게."]
-    instructions.append("임시 파일을 같은 요청 폴더에 작성한 뒤 python -m change_review validate-reply <임시파일> --json 통과 시에만 최종 이름으로 바꿔줘. open_note_ids만 새로 답하고 기존 답변은 보존해줘."
-                        if korean else "Answer open_note_ids, preserve prior replies and run python -m change_review validate-reply <draft> --json before renaming the draft.")
-    instructions.append(f'Include "request_id": "{target.name}" in the reply envelope. Save feedback-reply.json beside this request.'
-                        if not korean else f'답변 최상위에 "request_id": "{target.name}"를 넣고 이 폴더에 feedback-reply.json으로 저장해줘.')
-    text = ["# ChangeInbox · AI 피드백" if korean else "# ChangeInbox · AI feedback", "",
-            "## 아래 요청문을 복사해 사용" if korean else "## Copy this request", "", "```text", *instructions,
-            "```", "", "## 검토 기록" if korean else "## Review context", "", f"BASE `{base}`", ""]
+    instructions.append("Answer open_note_ids, preserve prior replies and run python -m change_review validate-reply <draft> --json before renaming the draft.")
+    instructions.append(f'Include "request_id": "{target.name}" in the reply envelope. Save feedback-reply.json beside this request.')
+    text = ["# ChangeInbox · AI feedback", "",
+            "## Copy this request", "", "```text", *instructions,
+            "```", "", "## Review context", "", f"BASE `{base}`", ""]
     if live_context and live_context.get("active_file"):
-        side_txt = "BASE" if live_context.get("active_side") == "old" else ("작업 트리" if korean else "Working tree")
+        side_txt = "BASE" if live_context.get("active_side") == "old" else "Working tree"
         loc = f"{live_context['active_file']}:L{live_context.get('active_line') or 1}"
-        focus_title = "### 현재 VS Code에서 보고 있는 위치" if korean else "### Current VS Code focus"
+        focus_title = "### Current VS Code focus"
         text.extend([focus_title, "", f"- {live_context.get('active_change_id') or '-'} · {side_txt} · `{loc}`" +
                      (f" · hunk `{live_context['active_hunk_id']}`" if live_context.get("active_hunk_id") else ""), ""])
         selection = live_context.get("selection")
@@ -231,7 +216,7 @@ def export_feedback(directory, current, ids, *, include_selection=False):
                     text.extend("    " + row for row in note["selection"]["selected_text"].splitlines())
                 mark = " · previous source" if note["outdated"] else ""
                 closed = " · resolved" if note.get("resolved_at") else ""
-                side = "BASE" if note["side"] == "old" else "작업 트리" if korean else "Working tree"
+                side = "BASE" if note["side"] == "old" else "Working tree"
                 text.extend([f"- {note['kind']}{closed}{mark} · {side} · `{note['path']}:L{note['current_line'] or note['line']}` · `{note['id']}`", "",
                              *("    " + line for line in note["text"].splitlines()), ""])
     rendered = "\n".join(text) + "\n"
