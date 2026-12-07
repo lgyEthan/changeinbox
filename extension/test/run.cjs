@@ -17,7 +17,8 @@ const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/
 const git = (...args) => execFileSync("git", args, {cwd: checkout, env, encoding: "utf8"}).trim();
 mkdirSync(path.join(data, "User"), {recursive: true});
 if (process.env.CHANGE_REVIEW_TEST_DEMO === "1") {
-  execFileSync(python, ["-B", path.join(extension, "..", "examples", "create_demo.py"), checkout], {env, stdio: "inherit"});
+  execFileSync(python, ["-B", path.join(extension, "..", "examples", "create_demo.py"), checkout,
+    "--locale", process.env.CHANGE_REVIEW_TEST_LOCALE || "en"], {env, stdio: "inherit"});
 } else {
   mkdirSync(path.join(checkout, "src"), {recursive: true});
   git("init", "-qb", "trunk");

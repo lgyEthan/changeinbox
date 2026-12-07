@@ -1,3 +1,3 @@
-# Client settings
+# Copper example
 
-Requests use the default timeout unless you specify one.
+The EMT calculation uses the one-atom primitive cell.

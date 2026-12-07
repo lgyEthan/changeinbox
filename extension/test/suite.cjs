@@ -54,6 +54,24 @@ async function checkCompactDisclosure(api, command) {
     await devtools("Input.dispatchKeyEvent", {type: "keyUp", ...fields});
   };
   const waitFor = (label, match) => until(async () => match(await api.inspect()), label);
+  async function focusCard() {
+    await devtools("Page.bringToFront");
+    await vscode.commands.executeCommand("workbench.action.focusSecondEditorGroup");
+    // Enter the embedded editor through its non-interactive margin before focusing a control.
+    const {result} = await devtools("Runtime.evaluate", {expression:
+      "Array.from(document.querySelectorAll('iframe')).map(f=>f.getBoundingClientRect().toJSON()).filter(r=>r.width>0 && r.height>0)", returnByValue: true});
+    assert.equal(result.value.length, 1, "Expected only the ChangeInbox webview in the test window");
+    const rect = result.value[0];
+    if (rect) {
+      const point = {x: rect.x + 4, y: rect.y + rect.height / 2, button: "left", clickCount: 1};
+      await devtools("Input.dispatchMouseEvent", {...point, type: "mousePressed"});
+      await devtools("Input.dispatchMouseEvent", {...point, type: "mouseReleased"});
+    }
+    await until(async () => {
+      const state = await api.inspect("focusProblem");
+      return state.focusedWindow && state.problemSummaryFocused;
+    }, "Focus did not reach the summary in the foreground webview");
+  }
   const layout = await vscode.commands.executeCommand("vscode.getEditorLayout");
   const short = (on) => vscode.commands.executeCommand("vscode.setEditorLayout", on
     ? {orientation: 1, groups: [{size: 0.55}, {size: 0.45}]} : layout);
@@ -61,24 +79,14 @@ async function checkCompactDisclosure(api, command) {
     await waitFor("The full-height panel did not start expanded", (state) => state.viewportHeight > 650 && state.problemOpen);
     await short(true);
     await waitFor("The shortened panel did not fold its background", (state) => state.viewportHeight <= 650 && state.problemOpen === false);
-    await devtools("Page.bringToFront");
-    await vscode.commands.executeCommand("workbench.action.focusSecondEditorGroup");
-    await until(async () => {
-      const state = await api.inspect("focusProblem");
-      return state.focusedWindow && state.problemSummaryFocused;
-    }, "Focus did not reach the summary in the foreground webview");
+    await focusCard();
     await key("Enter", "Enter", 13);
     await waitFor("Enter did not open the native summary", (state) => state.problemOpen && state.problemSummaryFocused);
     await command("refresh");
     await waitFor("Refresh lost the open choice or summary focus", (state) => state.problemOpen && state.problemSummaryFocused);
     await short(false);
     await waitFor("A resize lost the open choice", (state) => state.viewportHeight > 650 && state.problemOpen);
-    await devtools("Page.bringToFront");
-    await vscode.commands.executeCommand("workbench.action.focusSecondEditorGroup");
-    await until(async () => {
-      const state = await api.inspect("focusProblem");
-      return state.focusedWindow && state.problemSummaryFocused;
-    }, "Focus did not reach the summary in the foreground webview");
+    await focusCard();
     await key(" ", "Space", 32);
     await waitFor("Space did not close the native summary", (state) => state.problemOpen === false && state.problemSummaryFocused);
     await command("refresh");
@@ -150,6 +158,7 @@ async function run() {
   const dir = path.join(root.fsPath, ".change-review");
   const command = (name, ...args) => vscode.commands.executeCommand("changeReview." + name, ...args);
   if (process.env.CHANGE_REVIEW_TEST_DEMO === "1") {
+    const ko = process.env.CHANGE_REVIEW_TEST_LOCALE === "ko";
     await command("import", vscode.Uri.file(path.join(dir, "ai", "changes.json")));
     const api = await ext.activate();
     assert.equal(Object.keys(api.state().states).length, 4);
@@ -157,29 +166,37 @@ async function run() {
     await command("select", "C-001");
     await until(async () => (await api.inspect()).id === "C-001", "The example card did not render");
     const dom = await api.inspect("openOutput");
-    assert.match(dom.count, /Verified 1/u);
-    assert.deepEqual(JSON.parse(dom.output), {
-      before: {default: 1000, override: 500}, after: {default: 3000, override: 500},
-    });
+    assert.match(dom.count, ko ? /검증 1건/u : /Verified 1/u);
+    await until(async () => (await api.inspect()).loadedImages === 2, "Before and after PNGs did not load");
+    assert.ok(dom.imageCaption.includes(ko ? "꼭짓점" : "corner"));
+    const geometry = JSON.parse(dom.output);
+    assert.equal(geometry.before.atoms, 1);
+    assert.equal(geometry.before.angle_deg, 60);
+    assert.equal(geometry.after.atoms, 4);
+    assert.equal(geometry.after.angle_deg, 90);
+    assert.equal(geometry.before.volume_per_atom_A3, geometry.after.volume_per_atom_A3);
     await api.inspect("approve");
     await until(() => api.state().states["C-001"] === "approved", "The example could not be approved");
     await command("select", "C-002");
-    await until(async () => (await api.inspect()).id === "C-002", "Default documentation did not open");
+    await until(async () => (await api.inspect()).id === "C-002", "Preview test did not open");
     await api.inspect("approve");
-    await until(() => api.state().states["C-002"] === "approved", "Document approval was lost");
+    await until(() => api.state().states["C-002"] === "approved", "Test approval was lost");
     await command("select", "C-003");
-    await until(async () => (await api.inspect()).id === "C-003", "The parser card did not open");
-    const parser = await api.inspect("openOutput");
-    assert.equal(parser.hunkToggles.length, 2);
-    assert.deepEqual(JSON.parse(parser.output), {
-      before: {seconds: null, number: 500, typo: null}, after: {seconds: 2000, number: 500, typo: null},
-    });
+    await until(async () => (await api.inspect()).id === "C-003", "The energy card did not open");
+    const energy = await api.inspect("openOutput");
+    assert.equal(energy.hunkToggles.length, 2);
+    assert.deepEqual(energy.metricWidths, [45, 180]);
+    const measured = JSON.parse(energy.output);
+    assert.equal(measured.before.atoms, 1);
+    assert.equal(measured.after.atoms, 4);
+    assert.ok(Math.abs(measured.before.eV_per_atom - measured.after.eV_per_atom) < 1e-8);
     const cards = JSON.parse(await readFile(path.join(dir, "changes.json"), "utf8")).changes;
     const [implementation, test] = cards.find(c => c.id === "C-003").hunks;
     await api.receive({type: "decideHunk", id: "C-003", hunkId: test, decision: "approved", note: ""});
-    const text = "Reject invalid durations instead of silently using the default.";
+    const text = ko ? "화면에는 4원자 셀을 쓰되 에너지 계산은 1원자 원시 셀로 유지해 주세요." :
+      "Keep the four-atom cube for display. Use one atom for the energy calculation.";
     await api.receive({type: "saveFeedback", id: "C-003", hunkId: implementation,
-      side: "new", line: 4, kind: "revision", text});
+      side: "new", line: 7, kind: "revision", text});
     await command("select", "C-004");
     await until(async () => (await api.inspect()).id === "C-004", "The guide did not open");
     await api.receive({type: "decide", id: "C-004", decision: "hold", note: "",
@@ -188,11 +205,11 @@ async function run() {
     const review = JSON.parse(await readFile(round.data, "utf8"));
     assert.deepEqual(review.counts, {approved: 2, partial: 1, hold: 1});
     assert.equal(round.requests, 1);
-    assert.match(round.prompt, /Discuss only/u);
+    assert.match(round.prompt, ko ? /지금은 논의만/u : /Discuss only/u);
     const summary = await readFile(round.summary, "utf8");
-    assert.ok(summary.includes(text) && summary.includes("confirmed 1/2"));
-    assert.ok(summary.includes("Default timeout") && summary.includes("Duration strings"));
-    console.log("Public example passed: two measurements, task approvals, partial review, line request and discussion handoff.");
+    assert.ok(summary.includes(text) && summary.includes(ko ? "확인 1/2" : "confirmed 1/2"));
+    assert.ok(summary.includes(ko ? "구리 셀 미리보기" : "Copper preview") && summary.includes(ko ? "에너지 계산" : "Energy calculation"));
+    console.log("Public example passed: two PNGs, geometry, EMT chart, task approvals, partial review, line request and discussion handoff.");
 
     return;
   }

@@ -1,10 +1,10 @@
 # Third-party credits
 
-## JavaScript example
+## Python example
 
-[ms 2.1.3](https://github.com/vercel/ms/tree/2.1.3) is copyright © 2020 Vercel, Inc. and distributed under the MIT license. The [vendored module](examples/after/vendor/ms/index.js) and [license notice](examples/after/vendor/ms/license.md) match the upstream [source](https://github.com/vercel/ms/blob/2.1.3/index.js) and [license](https://github.com/vercel/ms/blob/2.1.3/license.md) byte for byte. The demo generator copies both files into the example checkout. The library is used only by the example.
+The Python code, regression tests and review scenario were written for ChangeInbox. The example calls the public [ASE bulk builder](https://docs.ase-lib.org/_modules/ase/build/bulk.html) and the EMT calculator from an external ASE 3.29.0 installation. No ASE source or binaries are bundled. The example illustrates a choice in the calling application. ASE correctly returns a primitive cell by default.
 
-The timeout client and the proposed edits are original teaching material. They do not represent a patch submitted to the upstream project.
+The two original copper illustrations were rendered with v_ase 0.3.8 from the [ASE cell coordinates](examples/render_inputs.py). The [walkthrough](examples/README.md) explains the periodic copies shown on the boundaries. Neither ASE nor v_ase is a runtime dependency of the extension.
 
 ## Development tools
 

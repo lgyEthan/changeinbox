@@ -209,6 +209,9 @@
               "$ref": "#/$defs/metrics"
             },
             {
+              "$ref": "#/$defs/imagePair"
+            },
+            {
               "$ref": "#/$defs/flow"
             },
             {
@@ -459,6 +462,29 @@
         "source": {
           "$ref": "#/$defs/text"
         }
+      }
+    },
+    "imagePair": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "data_kind", "before", "after", "source", "caption"],
+      "properties": {
+        "type": {"const": "image-pair"},
+        "data_kind": {"const": "illustrative"},
+        "before": {"$ref": "#/$defs/pngImage"},
+        "after": {"$ref": "#/$defs/pngImage"},
+        "source": {"$ref": "#/$defs/text"},
+        "caption": {"$ref": "#/$defs/text"}
+      }
+    },
+    "pngImage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sha256", "label", "alt"],
+      "properties": {
+        "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$", "maxLength": 64},
+        "label": {"$ref": "#/$defs/text"},
+        "alt": {"$ref": "#/$defs/text"}
       }
     },
     "flow": {

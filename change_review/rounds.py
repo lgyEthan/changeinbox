@@ -215,7 +215,7 @@ def read_round(folder, key, base):
     return state
 
 
-def run(directory, base, *, check=None):
+def run(directory, base, *, check=None, korean=False):
     with card_lock(directory):
         folder = safe_folder(directory / "handoff")
         latest = read_json(folder / "LATEST.json", optional=True)
@@ -243,7 +243,7 @@ def run(directory, base, *, check=None):
         requests = {**header, "requests": bundle["revisions"], "edit_authorized": False}
         folder.mkdir(mode=0o700, exist_ok=True)
         target = folder / key
-        prompt = make_prompt(key)
+        prompt = make_prompt(key, korean)
         with tempfile.TemporaryDirectory(dir=folder, prefix=".building-") as scratch:
             stage = Path(scratch) / key
             stage.mkdir(mode=0o700)
@@ -253,7 +253,7 @@ def run(directory, base, *, check=None):
             write_text(stage / "SKILL.md", skill_text())
             copy_examples(stage)
             write_text(stage / "PROMPT.txt", prompt)
-            write_text(stage / "REVIEW_SUMMARY.md", render(state, discussion, requests))
+            write_text(stage / "REVIEW_SUMMARY.md", render(state, discussion, requests, korean))
             write_json(stage / "manifest.json", {**header, "files": {
                 name: hashlib.sha256((stage / name).read_bytes()).hexdigest() for name in FILES}})
             stage.rename(target)

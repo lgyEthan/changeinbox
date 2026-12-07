@@ -40,7 +40,7 @@ def test_feedback_packet_carries_skill_and_preserves_note_through_reply(repo, lo
     packet = json.loads(result.stdout)
     assert Path(packet["skill"]).read_text(encoding="utf-8") == skill_text()
     request = Path(packet["request"]).read_text(encoding="utf-8")
-    expected = "Use the attached SKILL.md"
+    expected = "첨부한 SKILL.md를 적용해줘" if locale == "ko" else "Use the attached SKILL.md"
     assert expected in request and "code.txt:L41" in request
     exported = read_json(Path(packet["data"]))
     assert exported["review_status"][0]["numeric_impact_unverified"]

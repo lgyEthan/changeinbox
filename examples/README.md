@@ -1,57 +1,55 @@
-# A request timeout in two tasks
+# A one-line preview fix changed the calculator input
 
-An AI edits a small JavaScript client. It raises the default timeout and adds support for strings like `"2s"`. Should a typo fall back to the default? You can accept the first task while you work that out.
+[한국어](README.ko.md) · [ChangeInbox](../README.md) · [Run the example](../README.md#try-it-locally)
 
-## Run the demo
+The request was to **show FCC copper as a cube with 3.61 Å edges**. Both v_ase renders below use the same lattice constant, camera and scale.
 
-Install the [VSIX](https://github.com/lgyEthan/changeinbox/releases/tag/v0.3.0). From the root of the source tree, with Python 3.9+, Git and Node.js 22+ on your path, run the following commands.
+| [Before](before/src/copper.py) · primitive cell | [After](after/src/copper.py) · conventional cell |
+| --- | --- |
+| ![A tilted copper cell with 60-degree angles](images/primitive.png) | ![A cube with copper atoms at the corners and face centers](images/cubic.png) |
+| `bulk("Cu", "fcc", a=A)` | `bulk("Cu", "fcc", a=A, cubic=True)` |
+| 2.552655 Å edges · 60° angles | 3.61 Å edges · 90° angles |
+| 8 corners × ⅛ = **1 atom** | 8 corners × ⅛ + 6 face centers × ½ = **4 atoms** |
 
-```sh
-python examples/create_demo.py ../timeout-client
-code ../timeout-client
-```
+**Why are there eight and fourteen spheres?** The drawings include periodic copies on the boundaries. Eight neighboring cells share each corner. Two cells share each face center. The calculation excludes these extra display copies.
 
-Choose a new directory. The generator creates a separate Git repository, commits the baseline and leaves the proposed changes on the `demo-review` working tree. It runs the two checks below and prepares the review locally. No network calls or AI credentials are needed.
+With just `fcc`, [ASE](https://docs.ase-lib.org/_modules/ase/build/bulk.html) selects the smallest repeating unit. Rotating it leaves its angles unchanged. Requesting `cubic=True` changes the cell that encloses the lattice. The volume and number of atoms both quadruple, so the volume per atom stays at 11.76147025 Å³.
 
-In the new window, run **ChangeInbox: Import AI Review** and choose `changes.json` in the folder that opens. To have your own assistant write the cards, create another demo with `--prepare-only` and pass it the generated `.change-review/ai/REQUEST.md` instead.
+## What should we keep?
 
-## Read the edits
+1. **C-001 · Preview.** Compare the code and open **Verified 1**. Check that the angles change from 60° to 90° and approve the fix.
+2. **C-002 · Regression test.** Compare the [old test](before/test/test_copper.py) with the [new one](after/test/test_copper.py). The element check passed for both shapes. Approve the extra checks for site count, perpendicular axes and edge lengths.
+3. **C-003 · Energy.** Follow the change from [a separate primitive cell](before/src/energy.py) to [the preview helper](after/src/energy.py#L7). **Verified 1** shows that EMT now receives four atoms. The energies per atom agree within 10⁻⁸ eV. The [energy test](after/test/test_energy.py) checks normalization while leaving input size unconstrained. Confirm the test step and request a revision on line 7 of the implementation. “Please restore the primitive cell for the calculation only.”
+4. **C-004 · Documentation.** Hold the [new guide](after/README.md). Its claim about sharing a cell depends on the calculation decision.
 
-| Task | Card | Previous | New | Suggested decision |
-| --- | --- | --- | --- | --- |
-| Default timeout | C-001 | [1000 ms](before/src/client.mjs) | [3000 ms](after/src/client.mjs) | Approve the default. |
-| Default timeout | C-002 | [No duration given](before/README.md) | [Documented override](after/README.md) | Approve the README after checking the number. |
-| Duration strings | C-003 | [Numbers only](before/src/duration.mjs) · [one test](before/test/duration.test.mjs) | [String parser](after/src/duration.mjs) · [two tests](after/test/duration.test.mjs) | Confirm the new test. Request a change on the parser. |
-| Duration strings | C-004 | [Numeric example](before/docs/timeouts.md) | [Seconds example](after/docs/timeouts.md) | Hold until the invalid-input policy is settled. |
-
-On C-003, choose **OK** beside the test. In `src/duration.mjs`, select the call to `ms` on line 5 and run **Request Changes to Selected Code**. Enter “Reject invalid durations instead of silently using the default.” The saved line note and the confirmed test now belong to the same card.
-
-![Parser line note and test confirmation in the same card](../docs/images/review-line-note.png)
-
-Open **All changes** to see the groups. Choose **Hand off review** to copy a prompt, or **ChangeInbox: Export Complete Review** to open the summary without copying. For the decisions above, expect two approved cards, one partial card, one held card and one revision request. Confirming a test step does not approve the parser.
+Click **Hand off review** and paste the copied prompt into the chat that made the edits. Start by asking whether you can keep the C-003 test while restoring a primitive calculation input. Authorize edits separately once you have agreed on the scope.
 
 ## Reproduce the observations
 
-Run the tests from the ChangeInbox source root.
+Run these commands in the generated `copper-cell` checkout. The [geometry probe](cell_probe.py) and [calculation probe](energy_probe.py) run the Git baseline and working tree in separate Python processes. These values describe the proposed patch before any requested revisions.
 
 ```sh
-node --test examples/before/test/duration.test.mjs examples/after/test/duration.test.mjs
+python .change-review/ai/cell_probe.py
+python .change-review/ai/energy_probe.py
 ```
 
-The generator also runs [timeout_probe.py](timeout_probe.py) and [duration_probe.py](duration_probe.py) against both Git revisions. To repeat them from inside the generated **timeout-client** checkout, run the following commands.
+| Observation | Before | Proposed patch |
+| --- | ---: | ---: |
+| Preview atoms | 1 | 4 |
+| Volume per atom (Å³) | 11.76147025 | 11.76147025 |
+| Atoms passed to EMT | 1 | 4 |
+| Energy per atom (eV) | −0.0056815114 | −0.0056815114 |
+
+The atom counts alone cannot tell you the runtime or memory cost. After revising the calculation, update the expected input count in the energy probe to reflect the new agreement.
+
+From the ChangeInbox repository root, run both test suites and regenerate the display coordinates.
 
 ```sh
-python .change-review/ai/timeout_probe.py
-python .change-review/ai/duration_probe.py
+(cd examples/before && python -B -m unittest discover -s test -v)
+(cd examples/after && python -B -m unittest discover -s test -v)
+python -B examples/render_inputs.py ../copper-render-inputs
 ```
 
-```jsonl
-{"before": {"default": 1000, "override": 500}, "after": {"default": 3000, "override": 500}}
-{"before": {"seconds": null, "number": 500, "typo": null}, "after": {"seconds": 2000, "number": 500, "typo": null}}
-```
+The [regression check](../tests/test_python_demo.py) puts the old preview back in a temporary copy and checks that the new test fails. It then restores the fixed preview, reverts only the calculation and verifies that all four tests pass.
 
-These checks call the actual client and parser. They measure returned values in milliseconds. They do not time an HTTP request. The parser returns `null` for `"oops"` in both versions, which is why the client falls back to the default.
-
-## Source and license
-
-The client, changes, tests and review narrative were written for this project. The generator includes an unmodified copy of [vercel/ms 2.1.3](https://github.com/vercel/ms/tree/2.1.3) in both Git revisions so its code stays out of the client diff. See the [original license](after/vendor/ms/license.md) and [credits](../THIRD_PARTY.md).
+The [render input script](render_inputs.py) writes display-only coordinates. Both PNGs were rendered at 760 × 760 with an orthographic camera in v_ase 0.3.8. The example was written for ChangeInbox. ASE behaves as documented. [Credits](../THIRD_PARTY.md)

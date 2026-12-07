@@ -2,7 +2,7 @@
 
 Review AI edits by task in VS Code. Open a card beside the Git diff, follow it across files, confirm individual steps and decide what to keep. Take your decisions and line notes back to the AI chat where the work began.
 
-[See the walkthrough and screenshots](https://github.com/lgyEthan/changeinbox#readme) · [Try the JavaScript example](https://github.com/lgyEthan/changeinbox/tree/v0.3.0/examples)
+[See the walkthrough and screenshots](https://github.com/lgyEthan/changeinbox#readme) · [Try the Python example](https://github.com/lgyEthan/changeinbox/tree/v0.3.1/examples) · [한국어 안내](https://github.com/lgyEthan/changeinbox/blob/v0.3.1/README.ko.md)
 
 ## Review your first change
 

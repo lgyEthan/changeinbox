@@ -21,10 +21,10 @@
     return queue;
   }
 
-  function render(host, {ordered, conversations = {}, stories, state, hunkCounts, staleCauses, answered, onSelect, onApprove, proof, onAnswered, preferences = {}}) {
+  function render(host, {ordered, conversations = {}, stories, state, hunkCounts, staleCauses, answered, onSelect, onApprove, proof, onAnswered, locale, preferences = {}}) {
     const {element, button} = root.ReviewDOM;
     const {icons, labels} = root.ReviewModel;
-
+    const korean = {pending: "미검토", approved: "승인", rejected: "반려", revise: "수정 요청", hold: "보류", stale: "재검토"};
     const statusLabel = (change) => {
       const value = state(change.id);
       const causes = staleCauses?.[change.id];
@@ -34,17 +34,17 @@
       else if (hc && hc.total > 1 && ((hc.approved > 0 && (hc.approved < hc.total || value === "pending")) || hc.revise > 0)) {
         suffix = ` (${hc.approved}/${hc.total})`;
       }
-      if (value === "pending" && hc?.approved && hc.approved === hc.total) suffix += " · Awaiting card approval";
-      if (hc?.revise) suffix += " · Revise " + hc.revise;
-      return icons[value] + " " + labels[value] + suffix;
+      if (value === "pending" && hc?.approved && hc.approved === hc.total) suffix += t(" · Awaiting card approval", " · 전체 승인 대기");
+      if (hc?.revise) suffix += t(" · Revise ", " · 수정 요청 ") + hc.revise;
+      return icons[value] + " " + t(labels[value], korean[value]) + suffix;
     };
-
+    const t = locale === "ko" ? (_, korean) => korean : (english) => english;
     preferences.stories ??= new Map();
     const page = element("div", "review-map");
     page.tabIndex = 0;
-    page.setAttribute("aria-label", "Review map");
+    page.setAttribute("aria-label", t("Review map", "전체 변경"));
     const header = element("header", "map-header");
-    header.append(element("h1", "", "Review map"));
+    header.append(element("h1", "", t("Review map", "전체 변경")));
     const summary = element("div", "map-numbers");
     const missing = ordered.filter((c) => !c.problem.trigger_example).length;
     const approved = ordered.filter((c) => state(c.id) === "approved").length;
@@ -53,9 +53,9 @@
       node.append(element("span", "detail", label), element("strong", "", value));
       return node;
     };
-    summary.append(stat("Total", ordered.length));
-    for (const tier of ["A", "B", "C"]) summary.append(stat("Tier " + tier, ordered.filter((c) => c.tier === tier).length));
-    summary.append(stat("Approve", approved), stat("No reproduction", missing));
+    summary.append(stat(t("Total", "전체"), ordered.length));
+    for (const tier of ["A", "B", "C"]) summary.append(stat(t("Tier ", "등급 ") + tier, ordered.filter((c) => c.tier === tier).length));
+    summary.append(stat(t("Approved", "승인"), approved), stat(t("No reproduction", "재현 없음"), missing));
     header.append(summary);
     const columns = element("div", "map-columns");
     const left = element("div");
@@ -65,10 +65,10 @@
       panel.append(element("h2", "", title));
       return panel;
     };
-    const order = block("All changes");
+    const order = block(t("All changes", "변경 찾기"));
     const inbox = element("div","inbox-filters");
-    const buckets = [["draft","To send"],["waiting","Waiting"],
-      ["arrived","Replies"],["review","Re-review"],["resolved","Resolved"]];
+    const buckets = [["draft",t("To send","전달할 메모")],["waiting",t("Waiting","답변 대기")],
+      ["arrived",t("Replies","답변 도착")],["review",t("Re-review","재검토")],["resolved",t("Resolved","해결 완료")]];
     const badges = new Map();
     for (const [key,label] of buckets) {
       const count=ordered.reduce((sum,c)=>sum+(conversations[c.id]?.[key] ?? 0),0);
@@ -77,7 +77,7 @@
         updateFilter();
       },"quiet-button");
       chip.dataset.bucket=key;
-      chip.title=key==="review"?"Cards":"Notes";
+      chip.title=key==="review"?t("Cards","카드 수"):t("Notes","메모 수");
       badges.set(key,chip);
       inbox.append(chip);
     }
@@ -85,13 +85,13 @@
     const controls = element("div", "map-tools");
     const search = element("input", "map-search");
     search.type = "search";
-    search.placeholder = "Search ID, title, or question";
-    search.setAttribute("aria-label", "Search changes");
+    search.placeholder = t("Search ID, title, or question", "번호·제목·판단 질문 검색");
+    search.setAttribute("aria-label", t("Search changes", "변경 검색"));
     search.value = preferences.query ?? "";
     const filter = element("select", "map-tier-filter");
-    filter.setAttribute("aria-label", "Filter by tier");
+    filter.setAttribute("aria-label", t("Filter by tier", "등급으로 필터링"));
     for (const value of ["all", "A", "B", "C"]) {
-      const option = element("option", "", value === "all" ? "All tiers" : "Tier " + value);
+      const option = element("option", "", value === "all" ? t("All tiers", "모든 등급") : t("Tier ", "등급 ") + value);
       option.value = value;
       filter.append(option);
     }
@@ -120,7 +120,7 @@
       row.append(control);
       list.append(row);
     }
-    const empty = element("p", "detail", "No changes match these filters.");
+    const empty = element("p", "detail", t("No changes match these filters.", "필터에 맞는 변경이 없습니다."));
     order.append(list, empty);
     const updateFilter = () => {
       preferences.query = search.value;
@@ -139,7 +139,7 @@
     search.addEventListener("input", updateFilter);
     filter.addEventListener("change", updateFilter);
     updateFilter();
-    const storyPanel = block("Review groups");
+    const storyPanel = block(t("Review groups", "검토 묶음"));
     const byStory = new Map(ordered.map((c) => [c.review_group || c.story, []]));
     for (const change of ordered) byStory.get(change.review_group || change.story).push(change);
     const descriptions = new Map((stories || []).map((s) => [s.name, s.description]));
@@ -155,17 +155,17 @@
       if (descriptions.has(name)) story.append(element("p", "detail", descriptions.get(name)));
       for (const change of members) {
         for (const id of change.requires) {
-          story.append(element("p", "story-edge", change.id + " depends on " + id));
+          story.append(element("p", "story-edge", change.id + t(" depends on ", "에 필요한 변경 ") + id));
         }
       }
       storyPanel.append(story);
     }
-    const questions = block("Decisions to make");
+    const questions = block(t("Decisions to make", "검토할 판단"));
     const questionChanges = ordered.filter((c) => c.tier === "A");
     const completion = element("p", "detail map-completion");
     completion.setAttribute("role", "status");
     const updateCompletion = () => {
-      completion.textContent = "Completed " + questionChanges.filter((change) => answered.has(change.id)).length + " / " + questionChanges.length;
+      completion.textContent = t("Completed ", "확인 ") + questionChanges.filter((change) => answered.has(change.id)).length + " / " + questionChanges.length;
     };
     updateCompletion();
     questions.append(completion);
@@ -187,18 +187,18 @@
       row.classList.toggle("question-complete", input.checked);
       checks.append(row);
     }
-    const quick = block("Quick approval for tier C");
+    const quick = block(t("Quick approval for tier C", "등급 C 빠른 승인"));
     const eligible = quickQueue(ordered, state, proof, hunkCounts);
     const queue = ordered.filter((c) => c.tier === "C");
     for (const c of queue) {
       const evidence = proof(c);
       const item = element("div", "quick-item");
       item.append(button(c.id + " " + c.title, () => onSelect(c.id), "story-link"),
-        element("p", "detail", evidence ? evidence.claim + " · " + evidence.evidence.ref : "No matching before-and-after results"));
-      if (!eligible.includes(c)) item.append(element("span", "detail", "Excluded from bulk approval · " + statusLabel(c)));
+        element("p", "detail", evidence ? evidence.claim + " · " + evidence.evidence.ref : t("No matching before-and-after results", "일치하는 전후 결과 없음")));
+      if (!eligible.includes(c)) item.append(element("span", "detail", t("Excluded from bulk approval · ", "일괄 승인 제외 · ") + statusLabel(c)));
       quick.append(item);
     }
-    if (eligible.length) quick.append(button(`Approve ${eligible.length} with evidence`, onApprove, "quick-approve"));
+    if (eligible.length) quick.append(button(t(`Approve ${eligible.length} with evidence`, `근거 확인된 ${eligible.length}건 승인`), onApprove, "quick-approve"));
     left.append(order);
     if (queue.length) left.append(quick);
     right.append(storyPanel);

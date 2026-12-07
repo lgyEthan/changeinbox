@@ -27,6 +27,7 @@ export interface Part extends Hunk {
 }
 export interface Change {
   id: string; title: string; type: string; tier: string; story: string; tier_reason: string;
+  widget?: {type: string; before?: {sha256?: string}; after?: {sha256?: string}} | null;
   hunks: string[]; walkthrough: {hunk: string; role: string; before: string; line?: number; landmarks?: {line: number; role: string}[]}[];
   requires: string[]; conflicts: string[]; numeric_impact: string;
   require_reasons?: {id: string; reason: string}[];
@@ -139,6 +140,7 @@ export class Repository {
   decisions: Decisions = {base_commit: "", decisions: {}};
   notes: FeedbackNote[] = [];
   base = "";
+  media: Record<string, string> = {};
   evidence: Record<string, EvidenceRun[]> = {};
   presentation: {label?: string; locale?: string} = {};
   collection = false;
@@ -232,9 +234,10 @@ export class Repository {
     }
   }
 
-  prepare(base?: string) {
+  async prepare(base?: string) {
+    const korean = vscode.env.language.toLowerCase().startsWith("ko") && !(await this.initialized());
     return this.handoff<{request: string; input: string; schema: string; count: number}>(
-      ["prepare", ...(base ? ["--base", base] : [])]);
+      ["prepare", ...(base ? ["--base", base] : []), ...(korean ? ["--locale", "ko"] : [])]);
   }
 
   importCards(file: vscode.Uri, feedback = false, automatic = false, transitions = false) {
@@ -246,7 +249,7 @@ export class Repository {
 
   exportHandoff() {
     return this.handoff<{summary: string; data: string; count: number; prompt: string; round_id: string}>(
-      ["export-handoff"]);
+      ["export-handoff", "--locale", this.presentation.locale === "ko" ? "ko" : "en"]);
   }
 
   exportFeedback(ids: string[], includeSelection = false) {
@@ -266,7 +269,9 @@ export class Repository {
     this.presentation = config.presentation ?? {};
     this.collection = config.review_collection === true;
     if (!filename || !this.current) {
-      this.evidence = JSON.parse(await this.cli(["evidence", "--json"])).runs;
+      const archive = JSON.parse(await this.cli(["evidence", "--include-media", "--json"]));
+      this.evidence = archive.runs;
+      this.media = archive.media ?? {};
     }
     const authored = await read<Authored>(path.join(this.data, "changes.json"));
     if (authored && (authored.schema_version !== 2 || !Array.isArray(authored.changes))) {

@@ -2,25 +2,27 @@
 
 import json
 import subprocess
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 config = json.loads(Path(".change-review/config.json").read_text(encoding="utf-8"))
 call = """
-const {parseTimeout} = await import(process.argv[1] + "/src/duration.mjs");
-console.log(JSON.stringify({seconds: parseTimeout("2s"), number: parseTimeout(500), typo: parseTimeout("oops")}));
+import json, sys
+sys.path.insert(0, sys.argv[1])
+from src.energy import calculation_cell, energy_per_atom
+print(json.dumps({"atoms": len(calculation_cell()), "eV_per_atom": round(float(energy_per_atom()), 10)}))
 """
 with TemporaryDirectory() as work:
     old = Path(work).resolve()
-    for name in ("src/client.mjs", "src/duration.mjs", "vendor/ms/index.js"):
+    for name in ("src/copper.py", "src/energy.py"):
         target = old / name
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(subprocess.check_output(["git", "show", config["base_commit"] + ":" + name]))
     observed = {
-        label: json.loads(subprocess.check_output(["node", "--input-type=module", "-e", call, folder.as_uri()]))
+        label: json.loads(subprocess.check_output([sys.executable, "-I", "-B", "-c", call, str(folder)]))
         for label, folder in (("before", old), ("after", Path.cwd()))
     }
 print(json.dumps(observed), flush=True)
-# Expectations are literal values, independent of the implementation.
-assert observed == {"before": {"seconds": None, "number": 500, "typo": None},
-                    "after": {"seconds": 2000, "number": 500, "typo": None}}
+assert observed["before"]["atoms"] == 1 and observed["after"]["atoms"] == 4
+assert abs(observed["before"]["eV_per_atom"] - observed["after"]["eV_per_atom"]) < 1e-8

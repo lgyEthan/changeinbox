@@ -391,6 +391,12 @@ class Review {
   }
   private summaryItems() {
     const counts = this.counts();
+    if (this.repo?.presentation.locale === "ko") {
+      const outside = this.repo.collection ? "추가 코드 구간" : "미분류 구간";
+      return [`승인 ${counts.approved} / 전체 ${counts.total}`, `수정 요청 ${counts.revise} · 구간 ${this.revisionSteps()}`,
+        `반려 ${counts.rejected}`, `보류 ${counts.hold}`, `재승인 필요 ${counts.stale}`, `${outside} ${this.repo.unclassified.length}`]
+        .map((name) => new Item(name));
+    }
     const outside = this.repo?.collection ? "Additional source hunks" : "Unclassified hunks";
     return [`Approve ${counts.approved} / Total ${counts.total}`, `Request revision ${counts.revise} · Steps ${this.revisionSteps()}`, `Reject ${counts.rejected}`,
       `Hold ${counts.hold}`, `Needs reapproval ${counts.stale}`, `${outside} ${this.repo?.unclassified.length ?? 0}`]
@@ -411,6 +417,8 @@ class Review {
       if (!item) { item = new Item(name, closed ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.Expanded); groups.set(name, item); }
       return item;
     };
+    const ko = this.repo.presentation.locale === "ko";
+    const stateNames = ko ? {pending:"미검토", approved:"승인", rejected:"반려", revise:"수정 요청", hold:"보류", stale:"재검토"} : labels;
     const grouping = this.group ?? (this.repo.collection || this.order.some((item) => item.review_group) ? "review" : "file");
     for (const c of this.order) {
       for (const [index, step] of c.walkthrough.entries()) {
@@ -427,19 +435,19 @@ class Review {
       const state = this.state(c.id);
       const hCounts = this.reviewStates.hunkStates[c.id]?.counts;
       const causes = this.staleCauses(c.id);
-      let description = labels[state];
+      let description = stateNames[state];
       if (state === "stale" && causes.length) description += ` (← ${causes.join(", ")})`;
       else if (hCounts && hCounts.total === hCounts.approved && state === "pending") {
-        description = "Awaiting card approval";
+        description = this.repo.presentation.locale === "ko" ? "전체 승인 대기" : "Awaiting card approval";
       }
       else if (hCounts && hCounts.total > 1 && (hCounts.approved > 0 && hCounts.approved < hCounts.total || hCounts.revise > 0)) {
-        const partsText = [`${hCounts.approved}/${hCounts.total} ok`];
-        if (hCounts.revise) partsText.push(`${hCounts.revise} revise`);
-        if (hCounts.stale) partsText.push(`${hCounts.stale} stale`);
+        const partsText = [`${hCounts.approved}/${hCounts.total} ${ko ? "확인" : "ok"}`];
+        if (hCounts.revise) partsText.push(`${hCounts.revise} ${ko ? "수정 요청" : "revise"}`);
+        if (hCounts.stale) partsText.push(`${hCounts.stale} ${ko ? "재검토" : "stale"}`);
         description = partsText.join(" · ");
       }
       const paths = grouping === "file" ? [...new Set(this.repo.forChange(c).map((p) => p.path))] :
-        [grouping === "review" ? c.review_group || c.story : grouping === "story" ? c.story : grouping === "state" ? labels[state] : model.typeLabels[c.type]];
+        [grouping === "review" ? c.review_group || c.story : grouping === "story" ? c.story : grouping === "state" ? stateNames[state] : model.typeLabels[c.type]];
       for (const name of paths.length ? paths : ["Missing hunk links"]) {
         const item = new Item(c.id + " " + c.title);
         item.id = grouping + ":" + name + ":" + c.id;
@@ -467,7 +475,9 @@ class Review {
     this.badges.fire([...new Set([...previousPaths, ...this.dirtyBadgePaths])].map((p) => this.repo!.file(p)));
     this.decorate();
     const count = this.counts();
-    this.bar.text = `Approved ${count.approved}/${count.total} · Revision ${count.revise} · Steps ${this.revisionSteps()} · Hold ${count.hold} · Review again ${count.stale}`;
+    this.bar.text = ko
+      ? `승인 ${count.approved}/${count.total} · 수정 요청 ${count.revise} · 구간 ${this.revisionSteps()} · 보류 ${count.hold} · 재검토 ${count.stale}`
+      : `Approved ${count.approved}/${count.total} · Revision ${count.revise} · Steps ${this.revisionSteps()} · Hold ${count.hold} · Review again ${count.stale}`;
     this.bar.show();
     this.signal.fire();
   }
@@ -533,7 +543,7 @@ class Review {
   private codeLenses(document: vscode.TextDocument) {
     const relative = this.repo?.relative(document.uri);
     if (!relative) return [];
-
+    const ko = this.repo?.presentation.locale === "ko";
     return (this.byPath.get(relative) ?? []).flatMap(({part, owner, ordinal, line}) => {
       const state = this.hunkState(owner, part.id);
       const c = this.change(owner)!;
@@ -543,15 +553,15 @@ class Review {
         new vscode.CodeLens(range, {title, command: commands + command, arguments: args});
       const step = model.stepNumber(ordinal) + " " + owner + " · " + ordinal + "/" + c.hunks.length;
       const ok = state === "approved";
-      const action = ok ? ("✓ Confirmed") :
-        state === "revise" ? ("! Revision") :
-        state === "stale" ? ("↻ Review") : ("✓ Confirm");
+      const action = ok ? (ko ? "✓ 확인됨" : "✓ Confirmed") :
+        state === "revise" ? (ko ? "! 수정 요청" : "! Revision") :
+        state === "stale" ? (ko ? "↻ 재확인" : "↻ Review") : (ko ? "✓ 확인" : "✓ Confirm");
       return [
         link(step, "select", [owner, part.id, true]),
         state === "revise" ? link(action, "select", [owner, part.id, true]) :
           link(action, "decideHunk", [owner, part.id, ok ? "pending" : "approved"]),
-        link("Note", "noteStep", [owner, part.id]),
-        link("Card", "select", [owner, part.id, true]),
+        link(ko ? "메모" : "Note", "noteStep", [owner, part.id]),
+        link(ko ? "카드" : "Card", "select", [owner, part.id, true]),
       ];
     });
   }
@@ -584,7 +594,7 @@ class Review {
     const left = f?.old_mode === "000000" ? uri.with({scheme: baseScheme, query: "empty"}) : this.baselineUri(f?.old_path ?? relative);
     const right = f?.new_mode === "000000" ? uri.with({scheme: baseScheme, query: "empty"}) : uri;
     const position = new vscode.Position(originalSide ? 0 : Math.max(0, (line ?? 1) - 1), 0);
-    const title = " (Before ↔ Current)";
+    const title = this.repo?.presentation.locale === "ko" ? " (변경 전 ↔ 현재)" : " (Before ↔ Current)";
     clearTimeout(this.scroll);
     this.suppressed = true;
     try {
@@ -829,9 +839,9 @@ class Review {
       if (draft.transitions && Object.keys(draft.transitions).length) {
         const summary = Object.entries(draft.transitions).map(([id, targets]) =>
           id + " → " + (Array.isArray(targets) && targets.length ? targets.join(", ") : "∅")).join("\n");
-
-        const accept = "Archive and apply";
-        if (await vscode.window.showWarningMessage("Change review card membership?",
+        const ko = repo.presentation.locale === "ko";
+        const accept = ko ? "이력 보관 후 반영" : "Archive and apply";
+        if (await vscode.window.showWarningMessage(ko ? "카드 구성을 변경합니다." : "Change review card membership?",
           {modal: true, detail: summary}, accept) !== accept) return;
         transitions = true;
       }
@@ -841,10 +851,11 @@ class Review {
     this.ensurePanel();
     if (!silentAuto && (!feedback || !this.active)) this.showMap();
     if (this.context.extensionMode !== vscode.ExtensionMode.Test) {
-
+      const ko = repo.presentation.locale === "ko";
       const staleCount = this.counts().stale;
       const message = silentAuto
-        ? (`Auto-synced AI update (${result.count} card(s)${staleCount ? ` · ${staleCount} stale` : ""}).`)
+        ? (ko ? `AI 변경·답변을 자동 반영했습니다 (${result.count}장${staleCount ? ` · 재검토 ${staleCount}건` : ""}).`
+          : `Auto-synced AI update (${result.count} card(s)${staleCount ? ` · ${staleCount} stale` : ""}).`)
         : "Imported " + result.count + " review card(s). Select a change in the review map.";
       void vscode.window.showInformationMessage(message);
     }
@@ -1023,12 +1034,13 @@ class Review {
     const cfg = vscode.workspace.getConfiguration("changeReview", this.repo?.root);
     if (first && (this.context.extensionMode === vscode.ExtensionMode.Test ||
         cfg.inspect<boolean>("autoImportAiReplies")?.globalValue !== undefined || this.context.globalState.get("syncAsked"))) return;
-
-    const yes = "Automatic";
-    const no = "Manual";
+    const ko = this.repo?.presentation.locale === "ko";
+    const yes = ko ? "자동 반영" : "Automatic";
+    const no = ko ? "수동 가져오기" : "Manual";
     const choice = await vscode.window.showInformationMessage(
-      "Automatically import validated AI replies?",
-      {modal: true, detail: "Applies across reviews on this machine. No external sending or automatic approval."}, yes, no);
+      ko ? "검증을 통과한 AI 답변을 자동으로 가져올까요?" : "Automatically import validated AI replies?",
+      {modal: true, detail: ko ? "이 기기의 모든 검토에 적용됩니다. 외부 전송과 자동 승인은 없습니다."
+        : "Applies across reviews on this machine. No external sending or automatic approval."}, yes, no);
     if (choice) await cfg.update("autoImportAiReplies", choice === yes, vscode.ConfigurationTarget.Global);
     await this.context.globalState.update("syncAsked", true);
     this.publish();
@@ -1044,20 +1056,23 @@ class Review {
 
   private async developmentHandoff(copy: boolean) {
     const repo = await this.ensure();
-
+    const ko = repo.presentation.locale === "ko";
     if (vscode.workspace.textDocuments.some(doc => doc.isDirty && doc.uri.scheme === "file" &&
         vscode.workspace.getWorkspaceFolder(doc.uri)?.uri.fsPath === repo.root.fsPath)) {
-      throw Error("The handoff reads files on disk. Finish or save pending edits in this folder first.");
+      throw Error(ko ? "인계는 디스크의 코드를 기준으로 합니다. 이 폴더의 편집을 저장하거나 정리한 뒤 다시 시도하세요."
+        : "The handoff reads files on disk. Finish or save pending edits in this folder first.");
     }
     const result = await repo.exportHandoff();
-    const prompt = ("Review checkout ") + JSON.stringify(repo.root.fsPath) + "\n" + result.prompt;
+    const prompt = (ko ? "검토 폴더 " : "Review checkout ") + JSON.stringify(repo.root.fsPath) + "\n" + result.prompt;
     const open = () => vscode.window.showTextDocument(vscode.Uri.file(result.summary),
       {viewColumn: sourceColumn, preview: false, preserveFocus: false});
     if (copy) {
       await vscode.env.clipboard.writeText(prompt);
       if (this.context.extensionMode !== vscode.ExtensionMode.Test) {
-        const label = "Open summary";
-        void vscode.window.showInformationMessage(("Copied a discussion-only handoff for all " + result.count + " cards. Paste it into the original development chat."),
+        const label = ko ? "전체 검토 결과 열기" : "Open summary";
+        void vscode.window.showInformationMessage(ko
+          ? "카드 " + result.count + "장의 인계문을 복사했습니다. 기존 개발 채팅에 붙여 넣으세요. 기본은 논의만 진행합니다."
+          : "Copied a discussion-only handoff for all " + result.count + " cards. Paste it into the original development chat.",
           label).then(choice => { if (choice === label) void open(); });
       }
     } else {
@@ -1068,22 +1083,26 @@ class Review {
 
   private async copyAiPrompt(edit: boolean) {
     const repo = await this.ensure();
-
+    const ko = repo.presentation.locale === "ko";
     const packet = await this.createFeedback(false, true);
     if (edit) {
       const request = JSON.parse(await fs.readFile(packet.data, "utf8"));
       const ids = new Set(request.open_note_ids);
       const edits = request.notes.filter((n: FeedbackNote) => n.kind === "revision" && ids.has(n.id));
       if (edits.length > 1 || edits.some((n: {outdated: boolean}) => n.outdated)) {
-        throw Error("Use the development handoff for multiple edits or outdated locations.");
+        throw Error(ko ? "여러 요청이나 위치가 바뀐 수정은 개발 채팅 인계를 사용하세요."
+          : "Use the development handoff for multiple edits or outdated locations.");
       }
       if (!edits.length) {
-        throw Error("Save a revision note on the step. To apply a previous proposal, add a follow-up revision first.");
+        throw Error(ko ? "수정할 구간에 수정 요청 메모를 남겨 주세요. 받은 제안을 적용하려면 추가 질문에서 수정 요청으로 저장하세요."
+          : "Save a revision note on the step. To apply a previous proposal, add a follow-up revision first.");
       }
     }
     const mode = edit
-      ? ("Mode B. Apply only the requested small change in one step. If broader edits are needed, explain and stop before editing. Answer questions with explanations.")
-      : ("Mode B. Explain only. Do not edit source or decisions. Do not infer prior chat history. Propose changes for revision notes.");
+      ? (ko ? "Mode B에서 요청한 한 구간만 작게 수정하고 검증해줘. 범위가 넓어지면 수정하지 말고 이유를 알려줘. 질문에는 설명으로 답해줘."
+        : "Mode B. Apply only the requested small change in one step. If broader edits are needed, explain and stop before editing. Answer questions with explanations.")
+      : (ko ? "Mode B. 설명만 요청해. 소스 코드와 검토 판단은 변경하지 마. 이전 대화를 추측하지 마. 수정 요청에는 제안으로 답해줘."
+        : "Mode B. Explain only. Do not edit source or decisions. Do not infer prior chat history. Propose changes for revision notes.");
     const automatic = vscode.workspace.getConfiguration("changeReview", repo.root).get("autoImportAiReplies", false);
     const sync = automatic
       ? "VS Code owns import. Write feedback-reply.json atomically beside the request. Do not run import."
@@ -1094,7 +1113,7 @@ class Review {
     await vscode.env.clipboard.writeText(prompt);
     await this.markRequested(repo, packet.data);
     if (this.context.extensionMode !== vscode.ExtensionMode.Test) {
-      void vscode.window.showInformationMessage(("Copied. " + mode));
+      void vscode.window.showInformationMessage(ko ? "요청문을 복사했습니다. " + mode : "Copied. " + mode);
     }
     return prompt;
   }
@@ -1105,10 +1124,10 @@ class Review {
     const ctx = this.buildLiveContext(offerSelection);
     let include = false;
     if (ctx?.selection) {
-
-      const attach = "Include selection";
-      const skip = "Omit selection";
-      const choice = await vscode.window.showInformationMessage("Attach selected code?",
+      const ko = repo.presentation.locale === "ko";
+      const attach = ko ? "선택문 포함" : "Include selection";
+      const skip = ko ? "선택문 제외" : "Omit selection";
+      const choice = await vscode.window.showInformationMessage(ko ? "선택한 코드도 첨부할까요?" : "Attach selected code?",
         {modal: true, detail: ctx.selection.selected_text}, skip, attach);
       if (!choice) throw Error("Export cancelled");
       include = choice === attach;
@@ -1134,10 +1153,10 @@ class Review {
     const result = await this.createFeedback(true);
     await vscode.window.showTextDocument(vscode.Uri.file(result.request), {viewColumn: sourceColumn, preview: false});
     if (this.context.extensionMode !== vscode.ExtensionMode.Test) {
-
-      const copy = "Copy request";
-      const show = "Show attachments";
-      void Promise.resolve(vscode.window.showInformationMessage("AI feedback is ready.", copy, show))
+      const ko = repo.presentation.locale === "ko";
+      const copy = ko ? "요청문 복사" : "Copy request";
+      const show = ko ? "첨부할 파일 보기" : "Show attachments";
+      void Promise.resolve(vscode.window.showInformationMessage(ko ? "AI에 보낼 검토 자료를 만들었습니다." : "AI feedback is ready.", copy, show))
         .then(async (choice) => {
           if (choice === copy) {
             await vscode.env.clipboard.writeText(await fs.readFile(result.request, "utf8"));
@@ -1195,20 +1214,20 @@ class Review {
 
   private async promptNote(change: Change, part: Part, line: number, side: FeedbackSide,
     preset?: FeedbackNote["kind"], selection?: FeedbackNote["selection"]) {
-
+    const ko = this.repo!.presentation.locale === "ko";
     const kinds: {label: string; noteKind: FeedbackNote["kind"]}[] = [
-      {label: "Understood", noteKind: "understood"},
-      {label: "Explain", noteKind: "question"},
-      {label: "Revise", noteKind: "revision"},
+      {label: ko ? "이해함" : "Understood", noteKind: "understood"},
+      {label: ko ? "설명 요청" : "Explain", noteKind: "question"},
+      {label: ko ? "수정 요청" : "Revise", noteKind: "revision"},
     ];
-    const sourceLabel = side === "old" ? "BASE" : "Working tree";
+    const sourceLabel = side === "old" ? "BASE" : ko ? "작업 트리" : "Working tree";
     const choice = preset ? kinds.find(k => k.noteKind === preset) : await vscode.window.showQuickPick(kinds,
       {title: `${change.id} · ${sourceLabel} · ${path.basename(feedbackPath(part, side))} L${line}`});
     if (!choice) return;
     const text = preset === "understood" ? "" : await vscode.window.showInputBox({
       prompt: choice.label + " · " + change.id + " L" + line + (selection ? "–" + selection.end_line : ""),
       validateInput: (value) => value.length > 4000 ? "Use at most 4000 characters." :
-        choice.noteKind !== "understood" && !value.trim() ? ("Enter the request.") : undefined});
+        choice.noteKind !== "understood" && !value.trim() ? (ko ? "요청 내용을 입력하세요." : "Enter the request.") : undefined});
     if (text === undefined) return;
     this.ensurePanel();
     this.setActive(change.id);
@@ -1395,6 +1414,9 @@ class Review {
         return [mappedId, rawHunkSummary.details[step.hunk] ?? {state: this.state(change.id), note: ""}];
       })),
     } : undefined;
+    const imagePair = change.widget?.type === "image-pair" ? change.widget : undefined;
+    const images = imagePair ? [imagePair.before, imagePair.after].map(image =>
+      image?.sha256 ? repo.media[image.sha256] : null) : undefined;
     void panel.webview.postMessage({type: "show", change: view, hunks: current, decision: decision ?? null,
       stale: this.state(change.id) === "stale", progress: {...this.counts(),
         relations: {
@@ -1407,7 +1429,7 @@ class Review {
         directStale: this.reviewStates.directStale[change.id] ?? false,
         focusHunk, sourceHunk: this.sourceHunk, sourceLine: this.sourceLine, showDiff: this.showsDiff(),
         index: this.order.indexOf(change) + 1,
-        automatic: this.automatic(), evidence: repo.evidence[change.id] ?? [], presentation: repo.presentation,
+        images, automatic: this.automatic(), evidence: repo.evidence[change.id] ?? [], presentation: repo.presentation,
         staleComparisons: {[change.id]: old}, needsRebind: current.length !== change.hunks.length || current.some((p) => !change.hunks.includes(p.id))}});
     this.scheduleLiveContext();
   }
@@ -1565,7 +1587,8 @@ class Review {
     const expected = repo.decisions;
     const current = repo.forChange(c);
     if (msg.decision === "rejected" && (current.length !== c.hunks.length || current.some(h => !c.hunks.includes(h.id)))) {
-      throw Error("Rebind edited code before rejecting this card.");
+      throw Error(repo.presentation.locale === "ko" ? "변경된 코드를 카드에 다시 연결한 뒤 반려하세요."
+        : "Rebind edited code before rejecting this card.");
     }
     const dependencyHunks = msg.decision === "approved"
       ? model.dependencyHunksSnapshot(c, this.order, (item) => repo.forChange(item))
@@ -1618,10 +1641,10 @@ class Review {
     if (!change) return;
     let note = "";
     if (state === "revise") {
-
+      const ko = this.repo?.presentation.locale === "ko";
       const input = await vscode.window.showInputBox({
-        prompt: "Revision note for this code step",
-        validateInput: (v) => v.trim() ? undefined : ("Enter a revision note."),
+        prompt: ko ? "이 코드 변경점에 대한 수정 요청 메모" : "Revision note for this code step",
+        validateInput: (v) => v.trim() ? undefined : (ko ? "수정 요청 내용을 입력하세요." : "Enter a revision note."),
       });
       if (!input) return;
       note = input;
@@ -1638,8 +1661,8 @@ class Review {
   private checkConflicts(change: Change) {
     const {conflicts} = model.approvalRelations(change, this.order, this.state);
     const incompatible = conflicts.filter((item) => item.state === "approved").map((item) => item.id);
-
-    if (incompatible.length) throw Error(`Conflicts with approved ${incompatible.join(", ")}.`);
+    const ko = this.repo?.presentation.locale === "ko";
+    if (incompatible.length) throw Error(ko ? `이미 승인된 ${incompatible.join(", ")}와 충돌합니다.` : `Conflicts with approved ${incompatible.join(", ")}.`);
   }
   private quickProof(repo: Repository, change: Change) {
     const counts = this.reviewStates.hunkStates[change.id]?.counts;

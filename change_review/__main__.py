@@ -14,6 +14,7 @@ from .handoff import card_lock, import_cards, prepare, save_snapshot, validate_i
 from .hunks import hunk_index, snapshot
 from .release import annotations, apply as apply_release, export_revise
 from .evidence import capture, index_evidence, with_current_claims
+from .media import collect_media
 from .storage import ReviewError, is_collection, json_text, read_json, review_directory, write_json, write_text
 from .validation import change_status, describe_violation, parse_decisions, schema_errors, validate_changes
 
@@ -109,8 +110,10 @@ def validate(root, directory, current, execute):
     data = read_json(directory / "changes.json")
     stored = read_json(directory / "hunks.json")
     report = validate_changes(data, current, collection=is_collection(directory))
+    if not report["errors"]:
+        report["errors"].extend(collect_media(directory, data)[1])
     expected_snapshot = {key: current[key] for key in ("base_commit", "files")}
-    if (not isinstance(stored, dict) or stored.get("tool_version") not in ("0.1.8", "0.1.9", "0.2.0", __version__)
+    if (not isinstance(stored, dict) or stored.get("tool_version") not in ("0.1.8", "0.1.9", "0.2.0", "0.3.0", __version__)
             or stored.get("snapshot_version", 1) != 1
             or any(stored.get(key) != value for key, value in expected_snapshot.items())):
         report["errors"].insert(0, {
@@ -244,10 +247,12 @@ def main(argv=None):
     probe.add_argument("--input", type=Path, help="capture an item in a validated draft without installing its cards")
     probe.add_argument("--independent", action="store_true", help="attest that the probe uses an independent expectation")
     logs = commands.add_parser("evidence", help="read archived probe results")
+    logs.add_argument("--include-media", action="store_true", help="include validated local PNGs for the editor")
     handoff = commands.add_parser("prepare", help="export local review input and instructions for an external AI")
     handoff.add_argument("--base", help="initialize with this ref, default HEAD on a fresh checkout")
+    handoff.add_argument("--locale", choices=("en", "ko"), help="set the language of review cards and handoffs")
     transfer = commands.add_parser("export-handoff", help="save every review decision for the main development chat")
-    transfer.add_argument("--locale", choices=("ko", "en"), help=argparse.SUPPRESS)  # Legacy clients
+    transfer.add_argument("--locale", choices=("ko", "en"))
     check = commands.add_parser("check-handoff", help="compare a handoff to the live review without updating it")
     check.add_argument("round_id", nargs="?", default="latest")
     ingest = commands.add_parser("import", help="validate and install a returned changes.json")
@@ -267,9 +272,19 @@ def main(argv=None):
         elif args.command == "prepare":
             if args.base is not None or not (directory / "config.json").exists():
                 initialize(root, directory, args.base or "HEAD")
-            result = prepare(directory, snapshot(root, read_base(directory)))
+            current = snapshot(root, read_base(directory))
+            if args.locale:
+                config = read_json(directory / "config.json")
+                presentation = config.setdefault("presentation", {})
+                if not isinstance(presentation, dict):
+                    raise ReviewError("config.json presentation must be an object")
+                presentation["locale"] = args.locale
+                write_json(directory / "config.json", config)
+            result = prepare(directory, current)
         elif args.command == "evidence":
             result = {"runs": index_evidence(directory, read_base(directory))}
+            if args.include_media:
+                result["media"], result["media_errors"] = collect_media(directory, encode=True)
         elif args.command == "probe":
             base = read_base(directory)
             before = None
@@ -293,7 +308,9 @@ def main(argv=None):
             result["ok"] = result["exit_code"] == 0 and result["input_unchanged"]
         elif args.command in ("export-handoff", "check-handoff"):
             base = read_base(directory)
-            result = rounds.run(directory, base, check=getattr(args, "round_id", None))
+            presentation = read_json(directory / "config.json").get("presentation") or {}
+            locale = getattr(args, "locale", None) or (presentation.get("locale") if isinstance(presentation, dict) else "")
+            result = rounds.run(directory, base, check=getattr(args, "round_id", None), korean=locale == "ko")
         elif args.command == "apply":
             with card_lock(directory):
                 result = apply_release(root, directory, read_base(directory), check_arguments)

@@ -2,13 +2,15 @@
 
 ## CLI setup
 
-Install the Python wheel from the [release](https://github.com/lgyEthan/changeinbox/releases/tag/v0.3.0) or run `python -m pip install .` at the project root. Python 3.9+ and Git are required. The VSIX includes its own copy of the Python modules. Install the CLI separately for shell commands or a coding assistant that runs them.
+Install the Python wheel from the [release](https://github.com/lgyEthan/changeinbox/releases/tag/v0.3.1) or run `python -m pip install .` at the project root. Python 3.9+ and Git are required. The VSIX includes its own copy of the Python modules. Install the CLI separately for shell commands or a coding assistant that runs them.
 
 Run the following commands in the checkout you want to review. For committed changes, replace `HEAD` with the commit before those changes.
 
 ```sh
 python -m change_review prepare --base HEAD
 ```
+
+Use `python -m change_review prepare --locale ko` for a Korean review or `--locale en` for English. The setting persists for later requests and handoffs. An existing card keeps its original text until the author supplies a translation. VS Code uses the editor language to initialize new reviews.
 
 Have the authoring assistant follow `.change-review/ai/REQUEST.md`. It uses a Git snapshot, the schema and a copy of the [ChangeInbox skill](.agents/skills/changeinbox/SKILL.md). When the draft is ready, run the following commands.
 
@@ -19,6 +21,10 @@ python -m change_review status
 ```
 
 `validate` checks coverage, shape and cross-card relationships. A valid card can still have an incorrect explanation. In the JSON result, `evidence_capture.ready` counts available probe commands. Inspect the saved output for actual measurements. To inspect a proposed command and confirm whether to run it, use `python -m change_review probe C-001 verified 1 --input .change-review/ai/changes.json`. Read the script first. Evidence is bound to a specific source snapshot. Keep its relative paths intact if transferring it between checkouts.
+
+## Visual comparisons
+
+An image-pair card references two local PNG files by their SHA-256 digests. Store them in .change-review/media/ with the digest as the filename and a .png extension. Each file must be at most 2 MiB and 4096 pixels on either axis. The review budget is 32 MiB for unique images. Include a caption, source, labels and alternative text. A rendered image illustrates geometry. Store measurements separately with their commands and original output. See [the example generator](examples/create_demo.py) and [authoring instructions](.agents/skills/changeinbox/SKILL.md).
 
 ## Two ways to continue a review
 
@@ -79,7 +85,7 @@ Step confirmations record progress. The final card decision controls release sel
 
 ## Build and test
 
-Use Node.js 22+, npm, Python and pytest. Run from the project root.
+Use Node.js 22+, npm, Python and pytest. For the copper demo and its tests, use Python 3.10+ with `python -m pip install ase==3.29.0`. Run from the project root.
 
 ```sh
 python -m pytest -q
@@ -87,7 +93,8 @@ npm --prefix extension ci
 npm --prefix extension run typecheck
 npm --prefix extension run package
 node --test extension/test/model.cjs extension/test/watcher.cjs
-node --test examples/before/test/duration.test.mjs examples/after/test/duration.test.mjs
+(cd examples/before && python -B -m unittest discover -s test -v)
+(cd examples/after && python -B -m unittest discover -s test -v)
 python -m pip wheel --no-deps . -w dist
 ```
 
@@ -96,8 +103,9 @@ For desktop integration tests set `VSCODE_EXECUTABLE` to the VS Code Electron ex
 ```sh
 npm --prefix extension run test:integration
 CHANGE_REVIEW_TEST_DEMO=1 npm --prefix extension run test:integration
+CHANGE_REVIEW_TEST_DEMO=1 CHANGE_REVIEW_TEST_LOCALE=ko npm --prefix extension run test:integration
 CHANGE_REVIEW_TEST_KEYBOARD=1 npm --prefix extension run test:integration
 CHANGE_REVIEW_TEST_NOTE_SIDES=1 npm --prefix extension run test:integration
 ```
 
-The demo test checks both captured outputs, approval of the first task, a confirmed test, a parser revision note, a held guide and the resulting handoff. The keyboard suite exercises layout and focus. The note suite covers both sides of a file comparison and renamed files.
+The demo test checks both captured outputs, approval of the first task, a confirmed test, a revision note on the calculation input, a held guide and the resulting handoff. The keyboard suite exercises layout and focus. The note suite covers both sides of a file comparison and renamed files.

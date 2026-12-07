@@ -50,8 +50,9 @@ def test_full_coverage_without_open_requests(repo, described, locale):
     assert len(list((folder / "references").glob("*.json"))) == 5
     assert packet["requests"] == 0
     rendered = Path(packet["summary"]).read_text()
-    assert "No reason recorded" in rendered
-    assert "Total 2  ·  approved 1  ·  partial 0  ·  revise 0  ·  rejected 1" in rendered
+    assert ("사유 기록 없음" if locale == "ko" else "No reason recorded") in rendered
+    prefix = "전체 2  ·  승인 1  ·  부분 확인 0  ·  수정 요청 0  ·  반려 1" if locale == "ko" else "Total 2  ·  approved 1  ·  partial 0  ·  revise 0  ·  rejected 1"
+    assert prefix in rendered
     assert call(repo, "check-handoff", packet["round_id"])["current"]
     assert contents(repo.review) == before
     assert not (repo.review / "ai").exists()
@@ -177,7 +178,7 @@ def test_full_refresh_preserves_past_replies(repo, described):
     assert read_json(repo.review / "changes.json")["changes"][0]["feedback_answers"] == [answer]
 
 
-@pytest.mark.parametrize("version", ["0.1.8", "0.1.9", "0.2.0"])
+@pytest.mark.parametrize("version", ["0.1.8", "0.1.9", "0.2.0", "0.3.0"])
 def test_older_snapshot_is_not_invalidated_by_upgrade(repo, described, version):
     _, stored, _ = described
     stored["tool_version"] = version

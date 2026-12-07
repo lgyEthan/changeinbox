@@ -14,7 +14,8 @@ from .storage import ReviewError
 
 DECISIONS = ("pending", "approved", "revise", "rejected", "hold")
 ASSESSMENT = re.compile(
-    r"\b(?:improv\w*|enhanc\w*)\b"
+    r"개선|최적화(?!기|에는|에서는|에서|용|\s+(?:알고리즘|루프|도구|문제|단계|함수))"
+    r"|강화|명확해(?:진다|진|졌)|일관성|유연|\b(?:improv\w*|enhanc\w*)\b"
     r"|(?a:\boptimi[sz](?:e[ds]?|ing|ations?)\b)",
     re.IGNORECASE,
 )

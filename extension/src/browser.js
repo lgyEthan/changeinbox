@@ -20,37 +20,38 @@
   compare.addEventListener("click", () => {
     if (sourceHunk) api.postMessage({type: "compareHunk", hunkId: sourceHunk.id});
   });
-
+  let korean = false;
   let pinned = false;
   const showPin = () => {
     const pin = document.getElementById("pin");
     pin.setAttribute("aria-pressed", String(pinned));
-    pin.textContent = (pinned ? "Unpin" : "Pin");
-    pin.title = "Keep this card open when the cursor moves or the diff scrolls";
+    pin.textContent = korean ? (pinned ? "고정 해제" : "고정") : (pinned ? "Unpin" : "Pin");
+    pin.title = korean ? "커서 이동이나 diff 스크롤 중에도 이 설명 유지" : "Keep this card open when the cursor moves or the diff scrolls";
   };
   const setLabel = (presentation) => {
     const label = document.getElementById("dataset-label");
     label.textContent = presentation?.label ?? "";
     label.title = label.textContent;
     label.hidden = !label.textContent;
-
-    document.documentElement.lang = "en";
-    document.querySelector('[data-action="map"]').textContent = "All changes";
+    korean = presentation?.locale === "ko";
+    document.documentElement.lang = korean ? "ko" : "en";
+    document.querySelector('[data-action="map"]').textContent = korean ? "전체 변경" : "All changes";
     const handoff = document.getElementById("copy-handoff");
-    handoff.textContent = "Hand off review";
-    handoff.title = "Save all decisions and conversations, then copy a discussion prompt for the original chat.";
-    document.getElementById("export-handoff").textContent = "Export complete review";
+    handoff.textContent = korean ? "개발 채팅 인계" : "Hand off review";
+    handoff.title = korean ? "모든 카드와 대화를 저장하고, 기존 개발 채팅용 논의 요청문을 복사합니다."
+      : "Save all decisions and conversations, then copy a discussion prompt for the original chat.";
+    document.getElementById("export-handoff").textContent = korean ? "전체 검토 결과 내보내기" : "Export complete review";
     const copyPrompt = document.getElementById("copy-ai-prompt");
-    if (copyPrompt) copyPrompt.textContent = "Copy explanation request";
-    document.getElementById("copy-edit-prompt").textContent = "Copy single-step edit request";
-    document.getElementById("export-feedback").textContent = "Export AI feedback";
-    document.getElementById("import-feedback").textContent = "Import AI reply";
-    if (menu) menu.querySelector("summary").textContent = "AI feedback";
-    for (const [action, english] of [
-      ["previous", "Previous change"], ["next", "Next change"],
+    if (copyPrompt) copyPrompt.textContent = korean ? "설명 요청문 복사" : "Copy explanation request";
+    document.getElementById("copy-edit-prompt").textContent = korean ? "한 구간 수정 요청문 복사" : "Copy single-step edit request";
+    document.getElementById("export-feedback").textContent = korean ? "AI 요청 만들기" : "Export AI feedback";
+    document.getElementById("import-feedback").textContent = korean ? "AI 답변 가져오기" : "Import AI reply";
+    if (menu) menu.querySelector("summary").textContent = korean ? "AI 피드백" : "AI feedback";
+    for (const [action, english, translated] of [
+      ["previous", "Previous change", "이전 변경"], ["next", "Next change", "다음 변경"],
     ]) {
       const control = document.querySelector('[data-action="' + action + '"]');
-      control.title = english;
+      control.title = korean ? translated : english;
       control.setAttribute("aria-label", control.title);
     }
     showPin();
@@ -58,8 +59,8 @@
   function syncLabel(automatic) {
     const control = document.getElementById("sync-mode");
     if (!control) return;
-    control.textContent = automatic ? ("● Auto-import") : ("○ Manual");
-    control.title = "Configure reply import. No external sending.";
+    control.textContent = automatic ? (korean ? "● 자동 반영" : "● Auto-import") : (korean ? "○ 수동 가져오기" : "○ Manual");
+    control.title = korean ? "AI 답변 가져오기 설정 · 외부 전송 없음" : "Configure reply import. No external sending.";
     control.setAttribute("aria-pressed", String(!!automatic));
   }
   let theme = "dark";
@@ -140,6 +141,9 @@
     if (action === "approveQueue") host.querySelector(".quick-approve")?.click();
     return {
       id: current, count: host.querySelector(".proof-count")?.textContent,
+      metricWidths: [...host.querySelectorAll(".metric-comparison rect")].map(r => Number(r.getAttribute("width"))),
+      loadedImages: [...host.querySelectorAll(".image-pair img")].filter(img => img.complete && img.naturalWidth > 0).length,
+      imageCaption: host.querySelector(".image-pair figcaption")?.textContent ?? "",
       stale: !!host.querySelector(".proof-record .caution"),
       output: host.querySelector(".evidence-run[open] .raw-evidence")?.textContent,
       source: host.querySelector(".evidence-run[open] details[open] .probe-source")?.textContent,
@@ -197,8 +201,8 @@
       menu.hidden = false;
       document.getElementById("copy-handoff").hidden = false;
       compare.textContent = data.progress.showDiff
-        ? ("View source")
-        : ("Compare file");
+        ? (korean ? "일반 코드 보기" : "View source")
+        : (korean ? "파일 전후 비교" : "Compare file");
       compare.title = sourceHunk?.path ?? "";
       document.getElementById("review-setup").hidden = true;
       current = data.change.id;
@@ -225,7 +229,7 @@
       card.clear();
       ReviewMap.render(host, {conversations: data.conversations, ordered: data.ordered, stories: data.stories, state: (id) => data.states[id],
         hunkCounts: data.hunkCounts, staleCauses: data.staleCauses,
-        answered, preferences, proof: (change) => data.proofs[change.id],
+        answered, preferences, locale: data.presentation?.locale, proof: (change) => data.proofs[change.id],
         onAnswered: saveState, onSelect: (id) => api.postMessage({type: "selectChange", id}),
         onApprove: () => api.postMessage({type: "approveQueue"})});
     } else if (data.type === "theme") {

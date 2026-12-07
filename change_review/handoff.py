@@ -6,6 +6,7 @@ from uuid import uuid4
 
 from .authoring import copy_examples, skill_text
 from .evidence import read_probe
+from .media import collect_media
 from .storage import ReviewError, is_collection, json_text, read_json, write_json, write_text
 from .validation import SCHEMA, approval_contracts, dependency_ids, parse_decisions, validate_changes
 
@@ -30,6 +31,17 @@ Save one JSON document (`changes.json`) to `.change-review/ai/changes.json` (Ret
 If you only have the supplied diff, return the cards and describe which checks still need a runnable checkout. The reviewer imports the JSON in ChangeInbox.
 
 """
+    config = read_json(directory / "config.json", optional=True) or {}
+    presentation = config.get("presentation") or {}
+    if isinstance(presentation, dict) and presentation.get("locale") == "ko":
+        request = """# 변경 코드를 검토할 수 있도록 한국어로 설명해 주세요
+
+첨부한 SKILL.md의 Mode A를 따르세요. review-input.json과 changes.schema.json을 읽고 작업별로 검토 카드를 작성하세요.
+카드 설명과 질문은 한국어로 작성하고 코드, 경로, 식별자와 인용한 메모는 원문을 유지하세요.
+changes.json 하나를 .change-review/ai/changes.json에 저장하세요. 실행한 검증은 스크립트와 .change-review/evidence/ 원본을 같은 상대 경로로 보존하세요.
+실행 환경이 없으면 남은 검증 방법을 명시하세요. 검토자가 결과를 가져와 승인합니다.
+
+"""
     # Installed cards still refer to their last imported lines until the
     # reviewer accepts a replacement. The handoff always uses current source.
     if not (directory / "changes.json").exists() or not (directory / "hunks.json").exists():
@@ -52,6 +64,9 @@ def validation_report(data, current, *, collection, root=None):
     result = validate_changes(data, current, collection=collection)
     report = {**result, "ok": not result["errors"], "checks": [], "checks_requested": False}
     if root is not None and report["ok"]:
+        _, missing = collect_media(root / ".change-review", data)
+        report["errors"].extend(missing)
+        report["ok"] = not report["errors"]
         ready, unavailable = 0, []
         for card in data["changes"]:
             for number, claim in enumerate(card["verified"], 1):

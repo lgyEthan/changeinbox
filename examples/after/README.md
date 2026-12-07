@@ -1,3 +1,4 @@
-# Client settings
+# Copper example
 
-Requests default to 3000 ms. Set timeoutMs to override the default.
+The preview and the EMT calculation both use a four-atom cube.
+Energy is reported in eV per atom.

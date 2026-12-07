@@ -172,9 +172,19 @@ body.vscode-light, body.vscode-high-contrast-light, :root[data-theme="light"] {
 .segmented { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: 5px; }
 .segmented button { min-height: 25px; font-size: 12px; }
 .compare-output { white-space: pre-wrap; overflow-wrap: anywhere; padding: 5px; border: 1px solid var(--review-border); font: 12px/1.5 var(--review-mono); }
+.image-pair { margin: 8px 0 12px; }
+.pair-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.pair-column { min-width: 0; display: flex; flex-direction: column; font-size: 13px; gap: 6px; overflow-wrap: anywhere; }
+.pair-column img { display: block; margin-top: auto; width: 100%; height: auto; border-radius: 3px; }
+.image-pair figcaption { margin-top: 7px; line-height: 1.5; font-size: 13px; }
 .widget > .detail { margin-top: 3px; }
 .metric-row + .metric-row { border-top: 1px solid var(--review-border); margin-top: 5px; padding-top: 4px; }
-.metric-row .numeric { margin: 2px 0; font-size: 12px; }
+.metric-row .numeric { margin: 2px 0; font-size: 12px; font-variant-numeric: tabular-nums; }
+.metric-comparison { display: grid; align-items: center; grid-template-columns: 7em minmax(0, 1fr) minmax(4em, auto); gap: 8px; font-size: 12px; }
+.metric-comparison svg { width: 100%; height: 9px; background: var(--review-reason); }
+.metric-comparison .numeric { text-align: right; overflow-wrap: anywhere; }
+.metric-before { fill: var(--review-muted); }
+.metric-after { fill: var(--review-link); }
 .flow, .plot { display: block; width: 100%; height: auto; font: 13px var(--review-font); }
 .flow rect { stroke: var(--review-border); fill: var(--review-panel); }
 .flow rect.flow-changed { stroke: var(--review-link); }

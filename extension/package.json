@@ -3,7 +3,7 @@
   "displayName": "ChangeInbox",
   "publisher": "change-review-tools",
   "description": "Read why your AI changed the code and approve each change in VS Code.",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "license": "MIT",
   "engines": {
     "vscode": "^1.100.0"
@@ -44,82 +44,82 @@
     "commands": [
       {
         "command": "changeReview.open",
-        "title": "ChangeInbox: Open"
+        "title": "%open%"
       },
       {
         "command": "changeReview.map",
-        "title": "ChangeInbox: Review Map",
+        "title": "%map%",
         "icon": "$(list-tree)"
       },
       {
         "command": "changeReview.next",
-        "title": "ChangeInbox: Next Change"
+        "title": "%next%"
       },
       {
         "command": "changeReview.previous",
-        "title": "ChangeInbox: Previous Change"
+        "title": "%previous%"
       },
       {
         "command": "changeReview.nextPending",
-        "title": "ChangeInbox: Next Unreviewed Change"
+        "title": "%nextPending%"
       },
       {
         "command": "changeReview.compare",
-        "title": "ChangeInbox: Compare with BASE"
+        "title": "%compare%"
       },
       {
         "command": "changeReview.groupFile",
-        "title": "ChangeInbox: Group by File",
+        "title": "%groupFile%",
         "icon": "$(files)"
       },
       {
         "command": "changeReview.groupStory",
-        "title": "ChangeInbox: Group by Topic"
+        "title": "%groupStory%"
       },
-      {"command": "changeReview.groupReview", "title": "ChangeInbox: Group by Review Group"},
+      {"command": "changeReview.groupReview", "title": "%groupReview%"},
       {"command": "changeReview.explainSelection", "title": "%explain%"},
       {"command": "changeReview.reviseSelection", "title": "%revise%"},
       {"command": "changeReview.understandSelection", "title": "%understand%"},
-      {"command": "changeReview.toggleSync", "title": "ChangeInbox: Configure AI Reply Sync"},
-      {"command": "changeReview.noteLine", "title": "ChangeInbox: Note at Current Line"},
-      {"command": "changeReview.copyAiPrompt", "title": "ChangeInbox: Copy Explanation Request"},
-      {"command": "changeReview.copyEditPrompt", "title": "ChangeInbox: Copy Code Edit Request"},
+      {"command": "changeReview.toggleSync", "title": "%toggleSync%"},
+      {"command": "changeReview.noteLine", "title": "%noteLine%"},
+      {"command": "changeReview.copyAiPrompt", "title": "%copyAiPrompt%"},
+      {"command": "changeReview.copyEditPrompt", "title": "%copyEditPrompt%"},
       {"command": "changeReview.copyHandoff", "title": "%copyHandoff%"},
       {"command": "changeReview.exportHandoff", "title": "%exportHandoff%"},
-      {"command": "changeReview.exportFeedback", "title": "ChangeInbox: Export AI Feedback"},
-      {"command": "changeReview.importFeedback", "title": "ChangeInbox: Import AI Feedback Reply"},
+      {"command": "changeReview.exportFeedback", "title": "%exportFeedback%"},
+      {"command": "changeReview.importFeedback", "title": "%importFeedback%"},
       {
         "command": "changeReview.groupState",
-        "title": "ChangeInbox: Group by Status"
+        "title": "%groupState%"
       },
       {
         "command": "changeReview.groupType",
-        "title": "ChangeInbox: Group by Type"
+        "title": "%groupType%"
       },
       {
         "command": "changeReview.exportUnclassified",
-        "title": "ChangeInbox: Export Unclassified Hunks"
+        "title": "%exportUnclassified%"
       },
       {
         "command": "changeReview.refresh",
-        "title": "ChangeInbox: Refresh"
+        "title": "%refresh%"
       },
       {
         "command": "changeReview.pin",
-        "title": "ChangeInbox: Pin / Unpin Card"
+        "title": "%pin%"
       },
       {
         "command": "changeReview.rebind",
-        "title": "ChangeInbox: Rebind Edited Hunks"
+        "title": "%rebind%"
       },
       {
         "command": "changeReview.prepare",
-        "title": "ChangeInbox: Prepare AI Review",
+        "title": "%prepare%",
         "icon": "$(export)"
       },
       {
         "command": "changeReview.import",
-        "title": "ChangeInbox: Import AI Review",
+        "title": "%import%",
         "icon": "$(go-to-file)"
       }
     ],
@@ -153,18 +153,18 @@
       "explorer": [
         {
           "id": "changeReview.explorer",
-          "name": "ChangeInbox · Changes",
+          "name": "%explorerView%",
           "when": "changeReview.active"
         }
       ],
       "changeReview": [
         {
           "id": "changeReview.changes",
-          "name": "Changes"
+          "name": "%changesView%"
         },
         {
           "id": "changeReview.summary",
-          "name": "Summary"
+          "name": "%summaryView%"
         }
       ]
     },
