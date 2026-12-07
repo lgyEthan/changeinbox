@@ -8,11 +8,11 @@
 
 **수정 요청 → 작업별 코드 검토 → 원래 채팅에 메모 전달 → 재검토 → 승인한 작업별로 커밋**
 
-[VS Code 확장 다운로드](https://github.com/lgyEthan/changeinbox/releases/download/v0.3.1/changeinbox-0.3.1.vsix) · [21초로 보는 검토 과정](https://raw.githubusercontent.com/lgyEthan/changeinbox/main/docs/images/ko/workflow.mp4) · [예제 실행](#예제-실행) · [내 코드 검토](#내-코드-검토)
+[VS Code 확장 다운로드](https://github.com/lgyEthan/changeinbox/releases/download/v0.3.1/changeinbox-0.3.1.vsix) · [검토 과정 MP4 다운로드](https://raw.githubusercontent.com/lgyEthan/changeinbox/main/docs/images/ko/workflow.mp4) · [예제 실행](#예제-실행) · [내 코드 검토](#내-코드-검토)
 
-[![실제 VS Code의 전체 변경 화면. 미리보기 두 건은 승인했고 계산 코드에는 수정 요청, 문서에는 보류가 남아 있습니다.](docs/images/ko/review-groups.png)](https://raw.githubusercontent.com/lgyEthan/changeinbox/main/docs/images/ko/workflow.mp4)
+[![실제 VS Code에서 미리보기 수정과 계산 결과를 비교하고 한 줄에 메모한 뒤 작업별 검토 결과를 인계하는 과정](docs/images/ko/workflow.gif)](https://raw.githubusercontent.com/lgyEthan/changeinbox/main/docs/images/ko/workflow.mp4)
 
-*실제 VS Code 화면 다섯 장으로 만든 영상입니다. 위 화면에서 작업 두 개에 속한 카드 네 장을 보고, 어디까지 받아들였고 무엇이 남았는지 확인할 수 있습니다.*
+*실제 VS Code 화면 5장으로 만든 21.5초 영상입니다.* [작업별 검토 화면](docs/images/ko/review-groups.png) · [인계 문서 보기](docs/images/ko/review-handoff.png) · [분자 움직임 비교로 이동](#코드-한-줄만-보고-판단하기-어려울-때)
 
 ## 내 코드 검토
 
@@ -87,7 +87,7 @@ VS Code에서 **ChangeInbox: AI 검토 가져오기**로 위 `changes.json`을 �
 
 **마지막 확대 장면에서 초록색 원자를 보세요.** 구리만 고정한 오른쪽에서는 코발트가 처음보다 **0.431 Å** 올라옵니다. 구리 300개는 그대로입니다. 17장은 예시 모델의 결합 경로 순서입니다. 이 수치는 고정 조건이 계산을 어떻게 바꾸는지 보여 주며, 실제 물질의 변위를 예측하는 데 쓸 수 없습니다.
 
-[전후 비교 영상 MP4](https://raw.githubusercontent.com/lgyEthan/changeinbox/main/examples/cotpp/media/ko/comparison.mp4) · [모델과 측정값, 해석 범위](examples/cotpp/README.ko.md)
+[전후 비교 MP4 다운로드](https://raw.githubusercontent.com/lgyEthan/changeinbox/main/examples/cotpp/media/ko/comparison.mp4) · [모델과 측정값, 해석 범위](examples/cotpp/README.ko.md)
 
 **이제 원래 채팅에 무엇을 다시 부탁할까요?** 수정된 고정 조건을 선택하고 아래처럼 메모한 뒤 인계합니다.
 

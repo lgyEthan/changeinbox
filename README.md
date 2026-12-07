@@ -8,11 +8,11 @@ You asked for a small fix. The AI changed the implementation, the tests and the 
 
 **Ask for edits → Review the diff by task → Send notes back → Recheck the revision → Commit each approved task**
 
-[Install the VS Code extension](https://github.com/lgyEthan/changeinbox/releases/download/v0.3.1/changeinbox-0.3.1.vsix) · [Watch the 21-second walkthrough](https://raw.githubusercontent.com/lgyEthan/changeinbox/main/docs/images/workflow.mp4) · [Run the examples](#try-it-locally) · [Review your own code](#review-your-own-code)
+[Install the VS Code extension](https://github.com/lgyEthan/changeinbox/releases/download/v0.3.1/changeinbox-0.3.1.vsix) · [Download the walkthrough (MP4)](https://raw.githubusercontent.com/lgyEthan/changeinbox/main/docs/images/workflow.mp4) · [Run the examples](#try-it-locally) · [Review your own code](#review-your-own-code)
 
-[![Real VS Code review map. Two preview cards approved, one calculation change sent back, one guide on hold.](docs/images/review-groups.png)](https://raw.githubusercontent.com/lgyEthan/changeinbox/main/docs/images/workflow.mp4)
+[![Five VS Code screens show the preview fix, a changed calculation, a line note, decisions by task and the handoff.](docs/images/workflow.gif)](https://raw.githubusercontent.com/lgyEthan/changeinbox/main/docs/images/workflow.mp4)
 
-*The walkthrough uses five real VS Code screenshots. Here, four cards across two tasks capture what to keep and what still needs work.*
+*Five actual VS Code screenshots, 21.5 seconds.* [Read the task map](docs/images/review-groups.png) · [See the handoff](docs/images/review-handoff.png) · [Jump to the molecular comparison](#when-the-diff-alone-is-hard-to-judge)
 
 ## Review your own code
 
@@ -87,7 +87,7 @@ The original Python constraint froze every atom except the last two. CO could ap
 
 **Watch the green atom at the end.** With only copper fixed, it rises **0.431 Å**. All 300 copper atoms stay in place. These 17 frames follow an illustrative model path. They show how the constraint affects this calculation, not a prediction for a real surface.
 
-[Watch the comparison MP4](https://raw.githubusercontent.com/lgyEthan/changeinbox/main/examples/cotpp/media/en/comparison.mp4) · [Inspect the model, measurements and limitations](examples/cotpp/README.md)
+[Download the comparison MP4](https://raw.githubusercontent.com/lgyEthan/changeinbox/main/examples/cotpp/media/en/comparison.mp4) · [Inspect the model, measurements and limitations](examples/cotpp/README.md)
 
 **What would you send back?** Select the changed constraint, add a revision note and hand it back to the same chat.
 
