@@ -113,7 +113,7 @@ def validate(root, directory, current, execute):
     if not report["errors"]:
         report["errors"].extend(collect_media(directory, data)[1])
     expected_snapshot = {key: current[key] for key in ("base_commit", "files")}
-    if (not isinstance(stored, dict) or stored.get("tool_version") not in ("0.1.8", "0.1.9", "0.2.0", "0.3.0", "0.3.1", __version__)
+    if (not isinstance(stored, dict) or stored.get("tool_version") not in ("0.1.8", "0.1.9", "0.2.0", "0.3.0", "0.3.1", "0.4.0", __version__)
             or stored.get("snapshot_version", 1) != 1
             or any(stored.get(key) != value for key, value in expected_snapshot.items())):
         report["errors"].insert(0, {
