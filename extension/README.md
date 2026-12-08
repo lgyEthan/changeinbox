@@ -1,6 +1,8 @@
 # ChangeInbox
 
-Review AI edits by task in VS Code. Open a card beside the Git diff, follow it across files, confirm individual steps and decide what to keep. Take your decisions and line notes back to the AI chat where the work began.
+**Get a change report from your AI coding agent and push only the changes you approve.**
+
+Review each item beside its Git diff in VS Code. Follow related edits across files, approve an item for a separate commit or leave a note and take it back to the original AI chat.
 
 [See the walkthrough and screenshots](https://github.com/lgyEthan/changeinbox#readme) · [Try the Python example](https://github.com/lgyEthan/changeinbox/tree/v0.4.1/examples) · [한국어 안내](https://github.com/lgyEthan/changeinbox/blob/v0.4.1/README.ko.md)
 
@@ -16,7 +18,7 @@ Review AI edits by task in VS Code. Open a card beside the Git diff, follow it a
 
 Choose **Link saved edits…** after saving your work. Assign new blocks and confirm a disappeared change only when you restored the original code. For moved code or a missing prerequisite, refresh the cards. Git-filtered paths and dirty submodules block publication.
 
-## Commit one approved case
+## Commit and push an approved item
 
 After approval choose **Commit / Push…**. To exercise the selection, choose **Test isolated code…** after writing your message. Enter and confirm a trusted command. It runs with your permissions in a temporary copy. A failure stops this attempt. Inspect the isolated diff, check the target, and edit the commit message. Include approved dependencies or review the warnings before proceeding alone. **Commit locally** creates a separate branch from BASE. **Commit & push** sends the exact commit to that branch on the configured origin. The current checkout and staging area stay untouched.
 

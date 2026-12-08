@@ -2,11 +2,9 @@
 
 **English** · [한국어](README.ko.md)
 
-**Review AI edits by task in VS Code, then take your decisions back to the chat that wrote the code.**
+**Get a change report from your AI coding agent and push only the changes you approve.**
 
-You asked for a small fix. The AI changed the implementation, the tests and the docs. You want to keep the tests, question one line and commit the fixes separately. How do you tell the AI exactly where to pick up?
-
-**Ask for edits → Review the diff by task → Send notes back → Recheck the revision → Commit each approved task**
+In VS Code, see what changed and why for each item. Push approved items as separate commits. For anything that needs another pass, leave a note on the code and send it back to the original AI chat.
 
 [Install the VS Code extension](https://github.com/lgyEthan/changeinbox/releases/download/v0.4.1/changeinbox-0.4.1.vsix) · [Download the walkthrough (MP4)](https://raw.githubusercontent.com/lgyEthan/changeinbox/main/docs/images/workflow.mp4) · [Run the examples](#try-it-locally) · [Review your own code](#review-your-own-code)
 
@@ -24,9 +22,11 @@ The **[ChangeInbox skill](.agents/skills/changeinbox/SKILL.md)** tells your AI h
 
 Already have a large diff? Start at step 2. Keep the commit just before the edits as your baseline throughout the review.
 
-### 2. Ask that same chat to explain the diff by task
+### 2. Ask the same chat for a change report
 
 In VS Code, open the same trusted Git folder. Run **ChangeInbox: Prepare AI Review** from the Command Palette. Choose `HEAD` for uncommitted changes, or the commit before the first AI edit if the changes are already committed. The extension writes the diff, schema and skill to `.change-review/ai/`.
+
+A review item is a change you can make one approval decision about. It can include related code and tests across several files.
 
 **Paste into the original chat**
 
@@ -34,7 +34,7 @@ In VS Code, open the same trusted Git folder. Run **ChangeInbox: Prepare AI Revi
 
 Run **ChangeInbox: Import AI Review** and choose that `changes.json`. Open **All changes** to choose a task, then **Compare file** to inspect a specific step. Follow the links in any order. Use **Alt+J / Alt+K** to move between cards and **Alt+U** for the next unreviewed change.
 
-### 3. Keep what works and mark the line that needs another pass
+### 3. Approve each item or request a revision
 
 In the [copper example](examples/README.md), the preview is fixed. The energy test still passes, but the calculator now receives **four atoms instead of one**. The test compares energy per atom, so it misses the larger input.
 
@@ -62,9 +62,9 @@ The copied prompt asks the AI to check that round against the current files and 
 
 **Review the reply.** Import the validated `feedback-reply.json` with **Import AI Feedback Reply**. If the AI prepared a complete replacement for new cards, use **Import AI Review** instead. Review changed steps, affected dependencies and any unclassified edits. Answered notes stay open until you resolve them. Repeat the handoff whenever another revision is needed.
 
-### 5. Commit an approved case
+### 5. Commit and push an approved item
 
-**In 0.4.1**, select **Commit / Push…** on an approved card. Check the actual diff, the excluded changes in the same files and the destination. Write your own message. Choose **Commit locally** or **Commit & push**. The latter publishes one isolated branch on `origin`. It never changes the checked-out branch or your staging area. Each distinct selection and tree starts from the review BASE, including its history.
+Select **Commit / Push…** on an approved item’s card. Check the exact diff, any edits left out of the same files and the destination. Write your commit message, then choose **Commit locally** or **Commit & push**. The push sends a separate branch based on the review baseline to `origin`. It also sends any baseline history missing from the remote.
 
 - If C-003 needs C-001, you can include it after approval or proceed alone after acknowledging the warning. An earlier push to a different branch does not put C-001 in this branch.
 - Edited code yourself? Save all files and choose **Link saved edits…**. Review the proposed links, including multiline edits. Assign new sections to their case and approve the changed code again. If you restored a section to its original state, confirm the revert after reading the old diff. For moved or mixed edits, cancel and ask the original chat to refresh the cards.
