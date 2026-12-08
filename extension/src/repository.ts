@@ -146,6 +146,7 @@ export class Repository {
   collection = false;
   matches = new Map<string, Match>();
   unclassified: Part[] = [];
+  private excluded: Record<string, unknown> = {};
   private recorded = new Map<string, Part>();
   private previous = new Map<string, Part>();
   private lastLiveContextKey = "";
@@ -182,12 +183,13 @@ export class Repository {
   }
 
   private async cli(args: string[]) {
+    const timeout = args[0] === "case-test" ? 720000 : 120000;
     const exe = vscode.workspace.getConfiguration("changeReview", this.root).get("python", "python");
     const git = vscode.workspace.getConfiguration("changeReview", this.root).get("git", "git");
     const env = {...environment(), PYTHONPATH: this.pythonRoot, PYTHONNOUSERSITE: "1", PYTHONDONTWRITEBYTECODE: "1", CHANGE_REVIEW_GIT: git};
     try {
       return (await execute(exe, ["-P", "-m", "change_review", ...args], {
-        cwd: this.root.fsPath, env, timeout: 120000, maxBuffer: 128 * 1024 * 1024,
+        cwd: this.root.fsPath, env, timeout, maxBuffer: 128 * 1024 * 1024,
       })).stdout;
     } catch (error) {
       const failure = error as Error & {stderr?: string; stdout?: string};
@@ -195,7 +197,7 @@ export class Repository {
       // removes the working directory from sys.path on Python 3.9/3.10.
       if (!/Unknown option: -P/u.test(failure.stderr ?? "")) throw error;
       return (await execute(exe, ["-c", "import runpy, sys; sys.path.pop(0); runpy.run_module('change_review',run_name='__main__')", ...args],
-        {cwd: this.root.fsPath, env, timeout: 120000, maxBuffer: 128 * 1024 * 1024})).stdout;
+        {cwd: this.root.fsPath, env, timeout, maxBuffer: 128 * 1024 * 1024})).stdout;
     }
   }
 
@@ -234,7 +236,7 @@ export class Repository {
     }
   }
 
-  async caseCommand<T>(action: "plan" | "track" | "commit" | "push", args: string[]) {
+  async caseCommand<T>(action: "plan" | "test" | "track" | "commit" | "push", args: string[]) {
     await this.safeDirectory();
     return this.handoff<T>(["case-" + action, ...args]);
   }
@@ -249,7 +251,8 @@ export class Repository {
         old.old_path !== part.old_path || old.old_start !== part.old_start || old.new_start !== part.new_start) return true;
     }
     if (this.authored.changes.some(c => c.hunks.some(h => !actual.has(h)))) return true;
-    return !this.collection && this.unclassified.length > 0;
+    return this.unclassified.some(h => !this.collection || JSON.stringify(this.excluded[h.id]) !==
+      JSON.stringify([h.path, h.old_path, h.old_start, h.content_sha256]));
   }
 
   async prepare(base?: string) {
@@ -286,6 +289,9 @@ export class Repository {
     this.base = config.base_commit;
     this.presentation = config.presentation ?? {};
     this.collection = config.review_collection === true;
+    const scope = this.collection ? await read<{base_commit: string; excluded: Record<string, unknown>}>(
+      path.join(this.data, "review-scope.json")) : undefined;
+    this.excluded = scope?.base_commit === this.base ? scope.excluded ?? {} : {};
     if (!filename || !this.current) {
       const archive = JSON.parse(await this.cli(["evidence", "--include-media", "--json"]));
       this.evidence = archive.runs;

@@ -9,10 +9,12 @@ from tempfile import TemporaryDirectory
 from urllib.parse import urlsplit
 
 from .evidence import index_evidence, with_current_claims
-from .git import git, read_blobs
+from .git import baseline, git, read_blobs
+from .handoff import exclusions, _snapshot_parts
 from .hunks import snapshot
-from .release import annotations, make_tree, select_entries
-from .storage import ReviewError, is_collection, read_json
+from .release import annotations, make_tree, report_path, run_validation, select_entries, stamp
+from .storage import ReviewError, is_collection, read_json, write_json
+from .symbols import omitted_names, symbol_warnings
 from .tracking import digest, owners
 from .validation import approval_contracts, change_status, parse_decisions, validate_changes
 
@@ -133,6 +135,9 @@ def plan(root, directory, base, ids):
     status = change_status(effective, decisions, current)
     rows = {r["id"]: r for r in status["changes"]}
     owner = owners(data["changes"])
+    untracked = _snapshot_parts(current).keys() - owner.keys() - exclusions(directory, current)
+    if untracked:
+        raise ReviewError("Track edits before committing. Unassigned changes: " + ", ".join(sorted(untracked)))
     selected_hunks = set()
     for key in sorted(selected):
         row = rows[key]
@@ -181,12 +186,14 @@ def plan(root, directory, base, ids):
     missing_modules = {f["path"]: set().union(*(owner[h["id"]] for h in f["hunks"])) - selected
                        for f in current["files"] if f["path"].endswith(".py")
                        and f["status"] in ("added", "renamed") and f["path"] not in entries}
+    missing_symbols = omitted_names(root, current["files"], entries, owner, selected) if python_files else {}
     blobs = read_blobs(root, {entries[p].oid.decode() for p in python_files})
     for path in python_files:
         try:
             source = blobs[entries[path].oid.decode()]
             compile(source, path, "exec", dont_inherit=True)
             warnings.extend(import_warnings(path, source, missing_modules, rows))
+            warnings.extend(symbol_warnings(path, source, missing_symbols, rows))
         except (ValueError, SyntaxError, OverflowError, RecursionError) as error:
             warnings.append({"kind": "syntax", "source": path, "reason": str(error)})
     remote, remote_hash = destination(root)
@@ -201,6 +208,24 @@ def plan(root, directory, base, ids):
             "warnings": warnings, "omitted": omitted, "python_files": python_files, "patch": patch,
             "existing": existing, "message": (git(root, "show", "-s", "--format=%B", existing).decode(
                 "utf-8", "replace").strip() if existing else None)}
+
+
+def test_selection(root, directory, base, args, command):
+    # Do not hold review locks while user-supplied project code is running.
+    info = plan(root, directory, base, args.change)
+    if args.token != info["token"]:
+        raise ReviewError("The reviewed selection changed. Start a fresh preview.")
+    entries = baseline(root, info["tree"])
+    if any(e.mode == b"160000" for e in entries.values()):
+        raise ReviewError("A temporary tree cannot reproduce submodule contents. Test a checkout separately.")
+    with TemporaryDirectory(prefix="changeinbox-check-") as tmp:
+        check, = run_validation(root, entries, Path(tmp), command, project_only=True)
+    report = report_path(directory, "case-test-" + stamp() + ".json")
+    result = {"tree": info["tree"], "base": base, "changes": info["changes"], **check}
+    write_json(report, result)
+    check_current(root, directory, base, info)
+    return {"ok": check["exit_code"] == 0, **result, "report": str(report),
+            "error": f"Project test failed ({check['exit_code']}). See {report}" if check["exit_code"] else None}
 
 
 def run(root, directory, base, args):

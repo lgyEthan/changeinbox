@@ -240,14 +240,17 @@ def main(argv=None):
     release = commands.add_parser("apply", help="create a local release candidate from approved hunks")
     track = commands.add_parser("case-track", help="preview or confirm case ownership of saved edits")
     track.add_argument("--token")
+    track.add_argument("--confirm-revert", action="append", default=[])
     track.add_argument("--assign", action="append", default=[], metavar="HUNK=C-ID")
     case_commands = []
-    for name in ("case-plan", "case-commit", "case-push"):
+    for name in ("case-plan", "case-test", "case-commit", "case-push"):
         operation = commands.add_parser(name, help="review, commit or push selected approved cases")
         operation.add_argument("--change", action="append", required=True)
         if name != "case-plan":
             operation.add_argument("--token", required=True)
             operation.add_argument("--accept-risk", action="store_true")
+        if name == "case-test":
+            operation.add_argument("--test-command", required=True)
         if name == "case-commit":
             operation.add_argument("--message", required=True)
         if name == "case-push":
@@ -328,11 +331,15 @@ def main(argv=None):
             presentation = read_json(directory / "config.json").get("presentation") or {}
             locale = getattr(args, "locale", None) or (presentation.get("locale") if isinstance(presentation, dict) else "")
             result = rounds.run(directory, base, check=getattr(args, "round_id", None), korean=locale == "ko")
+        elif args.command == "case-test":
+            from . import cases
+            result = cases.test_selection(root, directory, read_base(directory), args,
+                                          check_arguments(args.test_command))
         elif args.command.startswith("case-"):
             from . import cases, tracking
             with card_lock(directory):
                 base = read_base(directory)
-                result = (tracking.track(directory, base, args.token, args.assign) if args.command == "case-track"
+                result = (tracking.track(directory, base, args.token, args.assign, args.confirm_revert) if args.command == "case-track"
                           else cases.run(root, directory, base, args))
         elif args.command == "apply":
             with card_lock(directory):

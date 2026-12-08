@@ -11,6 +11,7 @@ from tempfile import TemporaryDirectory
 from .evidence import index_evidence, with_current_claims
 from .git import Entry, baseline, commit, git
 from .hunks import row_bytes, snapshot
+from .safeguards import check_filters, check_submodules
 from .storage import ReviewError, json_text, read_json, write_text
 from .validation import change_status, describe_violation, parse_decisions, schema_errors, validate_changes
 
@@ -83,6 +84,11 @@ def select_text(original, hunks, path):
 
 def select_entries(root, base, head, current, approved):
     entries = baseline(root, base)
+    check_submodules(root, entries, current["files"])
+    paths = {name for f in current["files"] if any(h["id"] in approved for h in f["hunks"])
+             for name in (f["path"], f["old_path"]) if name}
+    check_filters(root, paths)
+    check_filters(root, paths, base)
     expected = baseline(root, head) if head is not None else None
     reviewed = entries.copy()
     for file in current["files"]:
@@ -145,6 +151,9 @@ def select_entries(root, base, head, current, approved):
                         if path == f["path"] or path.startswith(f["path"] + "/")
                         for h in f["hunks"] if h["id"] in approved]
             raise ReviewError(f"{', '.join(involved)} {path!r}: selected paths contain both a file and its directory")
+    if any(p.split("/")[-1] == ".gitattributes" for p in paths):
+        with TemporaryDirectory(prefix="changeinbox-attributes-") as tmp:
+            check_filters(root, paths, make_tree(root, Path(tmp), entries))
     return entries, expected
 
 
@@ -184,7 +193,7 @@ def remote_note(root, base, current, scratch):
         return ["Remote comparison failed. Candidate creation continued."], []
 
 
-def run_validation(root, entries, scratch, test_args):
+def run_validation(root, entries, scratch, test_args, *, project_only=False):
     work = scratch / "candidate"
     work.mkdir()
     # Use the candidate blobs directly. Git checkout filters and hooks are
@@ -207,14 +216,19 @@ def run_validation(root, entries, scratch, test_args):
         else:
             raise ReviewError(f"Candidate check cannot materialize an external symlink: {target.relative_to(work)}")
     commands = []
-    if any(path.endswith(".py") and e.mode in (b"100644", b"100755") for path, e in entries.items()):
+    if not project_only and any(path.endswith(".py") and e.mode in (b"100644", b"100755") for path, e in entries.items()):
         commands.append([sys.executable, "-I", "-m", "compileall", "-q", "-e", str(work), "."])
     if test_args:
         commands.append(test_args)
     results = []
+    env = None
+    if project_only:
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_") and k not in
+               ("PYTHONPATH", "OLDPWD", "PYTHONHOME", "INIT_CWD")}
+        env["PWD"] = str(work)
     for args in commands:
         try:
-            result = subprocess.run(args, cwd=work, stdin=subprocess.DEVNULL, capture_output=True,
+            result = subprocess.run(args, cwd=work, env=env, stdin=subprocess.DEVNULL, capture_output=True,
                                     text=True, encoding="utf-8", errors="replace", timeout=600, check=False)
             code, output = result.returncode, result.stdout + result.stderr
         except (OSError, subprocess.TimeoutExpired) as exc:

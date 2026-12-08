@@ -4,7 +4,7 @@ import * as path from "node:path";
 import type {Repository} from "./repository";
 
 type Edit = {id: string; path: string; line: number; diff: string; kind: string; owners?: string[]};
-type Tracking = {token: string; edits: Edit[]; unassigned: Edit[]};
+type Tracking = {token: string; edits: Edit[]; unassigned: Edit[]; removed: Edit[]};
 type Warning = {kind: string; source: string; target?: string; title?: string; state?: string; reason: string};
 type Plan = {token: string; base: string; branch: string; remote: string | null; existing?: string;
   message?: string; omitted: {path: string; line: number; owners: string[]; id: string}[]; files: string[]; hunks: string[]; python_files: string[]; patch: string; warnings: Warning[]};
@@ -32,6 +32,7 @@ function warningText(w: Warning, t: Translate) {
   const kinds: Record<string, string> = {
     requires: t("requires", "필요한 케이스"), peers: t("release together", "함께 배포해야 하는 케이스"),
     conflicts: t("conflicts with", "충돌"), syntax: t("Python syntax", "Python 구문 오류"),
+    symbol: t("missing Python definition", "빠진 Python 정의"),
     import: t("possible missing local module", "누락 가능성이 있는 로컬 모듈"),
     metadata: t("excluded file rename or mode", "제외된 이름·모드 변경"),
     revision: t("open revision", "미해결 수정 요청"),
@@ -80,7 +81,7 @@ export class CaseActions {
     ensureSaved(repo);
     const plan = await repo.caseCommand<Tracking>("track", []);
     const edits = [...plan.edits, ...plan.unassigned];
-    if (!edits.length) {
+    if (!edits.length && !plan.removed.length) {
       void vscode.window.showInformationMessage(t("No saved edits to reconnect.", "새로 연결할 수정이 없습니다."));
       return;
     }
@@ -88,7 +89,16 @@ export class CaseActions {
     const assignments = new Map<string, string>();
     const summary = (e: Edit) => location(e) + " → " + (e.owners?.join(", ") ?? assignments.get(e.id) ?? t("Choose a case", "소속 선택"));
     const review = () => this.preview("Saved-edits", edits.map(e => summary(e) + "\n" + e.diff).join("\n\n"));
-    if (!plan.unassigned.length) await review();
+    for (const removed of plan.removed) {
+      await this.preview(removed.id, location(removed) + "\n" + removed.diff);
+      const confirm = t("Confirm I reverted this edit", "이 구간을 직접 되돌렸습니다");
+      if (await this.choose(t, t("A reviewed edit disappeared", "검토하던 변경 구간이 사라졌습니다"),
+        summary(removed) + "\n" + t("Confirm only if restored to BASE. If moved, cancel and refresh the cards. " +
+          "Empty cards, notes and their links move to history. Required cases need a new review.",
+          "기준 코드로 되돌렸을 때만 확인하세요. 이동한 코드는 취소하고 카드를 갱신하세요. 빈 카드와 메모, 연결은 이력으로 옮깁니다. 필수 의존 관계는 다시 검토해야 합니다."),
+          confirm) !== confirm) return;
+    }
+    if (edits.length && !plan.unassigned.length) await review();
     for (const e of plan.unassigned) {
       await this.preview(e.id, location(e) + "\n" + e.diff);
       const owner = await vscode.window.showQuickPick(repo.authored.changes.map(c => ({
@@ -101,11 +111,11 @@ export class CaseActions {
     if (plan.unassigned.length) await review();
     const yes = t("Link and review again", "연결 후 다시 검토");
     if (await this.choose(t, t("Confirm ownership of saved edits", "직접 수정한 구간의 소속을 확인하세요"),
-      edits.map(summary).join("\n") + "\n\n" +
+      [...edits.map(summary), ...plan.removed.map(e => t("Reverted · ", "되돌림 · ") + summary(e))].join("\n") + "\n\n" +
         t("Check each diff. Updated cases need fresh approval. For mixed edits, cancel and regroup.",
           "구간별 차이를 확인하세요. 바뀐 케이스는 다시 승인해야 합니다. 다른 작업이 섞였으면 취소하고 분리하세요."), yes) !== yes) return;
     ensureSaved(repo);
-    await repo.caseCommand("track", ["--token", plan.token, ...[...assignments].flatMap(([h,id]) => ["--assign", h+"="+id])]);
+    await repo.caseCommand("track", ["--token", plan.token, ...plan.removed.flatMap(e => ["--confirm-revert", e.id]), ...[...assignments].flatMap(([h,id]) => ["--assign", h+"="+id])]);
     void vscode.window.showInformationMessage(t("Saved edits linked. Review the updated cases.", "편집한 구간을 연결했습니다. 변경된 케이스를 다시 검토하세요."));
   }
 
@@ -139,7 +149,7 @@ export class CaseActions {
     for (;;) {
       args = ids.flatMap(key => ["--change", key]);
       plan = await repo.caseCommand<Plan>("plan", args);
-      const others = [...new Set(plan.warnings.filter(w => w.kind === "requires" || w.kind === "peers" || w.kind === "import")
+      const others = [...new Set(plan.warnings.filter(w => w.kind === "requires" || w.kind === "peers" || w.kind === "import" || w.kind === "symbol")
         .flatMap(w => w.target && approved(w.target) ? [w.target] : []))];
       if (!others.length) break;
       const add = t("Include approved dependencies", "승인한 의존 케이스 포함");
@@ -183,7 +193,32 @@ export class CaseActions {
       if (await this.choose(t, t("This selection may fail on its own", "선택한 케이스만 반영하면 문제가 생길 수 있습니다"),
         issues.join("\n"), proceed) !== proceed) return;
     }
-    const choice = await this.choose(t, plain(message), detail, ...actions);
+    const test = t("Test isolated code…", "선택한 코드만 테스트…");
+    let choice = await this.choose(t, plain(message), detail, test, ...actions);
+    if (choice === test) {
+      const command = await vscode.window.showInputBox({
+        title: t("Project test command", "프로젝트 테스트 명령"),
+        placeHolder: "python -m pytest -q",
+        prompt: t("Runs in a temporary copy with your system permissions. Enter only a trusted command.",
+          "임시 복사본에서 사용자 권한으로 실행합니다. 신뢰하는 명령만 직접 입력하세요."),
+        validateInput: text => text.trim() && !/[\x00-\x1f\u202a-\u202e\u2066-\u2069]/u.test(text)
+          ? undefined : t("Enter a single command", "한 줄 명령을 입력하세요"),
+      });
+      if (!command) return;
+      const run = t("Run this command", "이 명령 실행");
+      if (await this.choose(t, t("Run project code with your permissions?", "사용자 권한으로 테스트를 실행할까요?"),
+        command + "\n" + ids.join(", ") + " · " + plan.branch, run) !== run) return;
+      ensureSaved(repo);
+      const check = await vscode.window.withProgress({location: vscode.ProgressLocation.Notification,
+        title: t("Testing isolated code…", "선택한 코드 테스트 중…")}, () =>
+        repo.caseCommand<{report: string; output: string; tree: string}>("test",
+          [...args, "--token", plan.token, "--test-command=" + command]));
+      const tested = detail.replace(t("Project tests not run", "프로젝트 테스트 미실행"),
+        t("Project test passed", "프로젝트 테스트 통과") + " · " + command);
+      await this.preview(ids.join("-"), tested + "\n" + check.report + "\n\n" + plan.patch +
+        "\n\n" + t("Test output", "테스트 출력") + "\n" + check.output);
+      choice = await this.choose(t, t("Test passed · ", "테스트 통과 · ") + plain(message), tested, ...actions);
+    }
     if (!choice) return;
     ensureSaved(repo);
     const consent = [...args, "--token", plan.token, ...(issues.length ? ["--accept-risk"] : [])];

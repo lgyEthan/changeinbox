@@ -216,11 +216,43 @@ def _preserve_decision_snapshots(directory, current, original, data):
     return decisions_data
 
 
+def scope_key(part):
+    return [part["path"], part.get("old_path"), part["old_start"], part["content_sha256"]]
+
+
+def exclusions(directory, current):
+    """A regenerated diff cannot enlarge the initially excluded collection scope."""
+    if not is_collection(directory):
+        return set()
+    scope = read_json(directory / "review-scope.json", optional=True)
+    if not scope or scope.get("base_commit") != current["base_commit"]:
+        return set()
+    return {hid for hid, part in _snapshot_parts(current).items()
+            if scope.get("excluded", {}).get(hid) == scope_key(part)}
+
+
+def record_scope(directory, original, data, current, updates):
+    path = directory / "review-scope.json"
+    previous = read_json(path, optional=True)
+    parts = _snapshot_parts(current)
+    owned = {h for card in data["changes"] for h in card["hunks"]}
+    excluded = exclusions(directory, current)
+    if is_collection(directory) and not previous and not original["changes"]:
+        excluded = parts.keys() - owned
+    updates[path] = {"base_commit": current["base_commit"],
+                     "excluded": {h: scope_key(parts[h]) for h in sorted(excluded - owned)}}
+    updates[directory / "reviewed-hunks.json"] = current
+
+
 def save_snapshot(directory, current):
     """Preserve existing review bindings even when only the comparison is regenerated."""
     with card_lock(directory):
         original = read_json(directory / "changes.json", optional=True)
         updates = {}
+        if original and not (directory / "reviewed-hunks.json").exists():
+            prior = read_json(directory / "hunks.json", optional=True)
+            if prior and prior.get("base_commit") == current["base_commit"]:
+                updates[directory / "reviewed-hunks.json"] = prior
         if original and (directory / "decisions.json").exists():
             records = _preserve_decision_snapshots(directory, current, original, original)
             updates[directory / "decisions.json"] = records
@@ -228,7 +260,7 @@ def save_snapshot(directory, current):
         write_bundle(updates)
 
 
-def install_cards(directory, data, current, *, transitions=None):
+def install_cards(directory, data, current, *, transitions=None, edit_log=None):
     result = validation_report(data, current, collection=is_collection(directory), root=directory.parent)
     result["count"] = 0
     if result["ok"]:
@@ -247,16 +279,19 @@ def install_cards(directory, data, current, *, transitions=None):
         updates = {}
         remaining = {c["id"] for c in data["changes"]}
         removed = [c for c in original["changes"] if c["id"] not in remaining]
-        if removed or transitions:
+        if removed or transitions or edit_log:
             history = directory / "history"
             if history.is_symlink():
                 raise ReviewError("Review history must be local")
             history.mkdir(exist_ok=True)
             archive = history / (uuid4().hex + ".json")
             updates[archive] = {"transitions": transitions or {}, "previous": original,
+                                "reviewed_hunks": read_json(directory / "reviewed-hunks.json", optional=True),
                                 "decisions": read_json(directory / "decisions.json", optional=True),
                                 "feedback": read_json(directory / "feedback.json", optional=True),
                                 "hunks": read_json(directory / "hunks.json", optional=True)}
+            if edit_log:
+                updates[archive]["reviewer_edits"] = edit_log
             result["history"] = str(archive)
             feedback = updates[archive]["feedback"]
             if feedback:
@@ -271,6 +306,7 @@ def install_cards(directory, data, current, *, transitions=None):
                         prior["review_required"] = True
             updates[directory / "decisions.json"] = records
         updates[directory / "hunks.json"] = current
+        record_scope(directory, original, data, current, updates)
         updates[directory / "changes.json"] = data
         write_bundle(updates)
         result["count"] = len(data["changes"])

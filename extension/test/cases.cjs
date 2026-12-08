@@ -46,8 +46,16 @@ exports.run = async ({api, command, root, until}) => {
     await driver.call("Input.insertText", {text:"Test reviewer message"});
     await driver.key("Enter", 13);
     await click("Proceed despite warnings");
-    await click("Commit & push");
+    await click("Test isolated code");
+    await until(() => driver.hasPrompt("Project test command"), "No test command input");
+    await driver.call("Input.insertText", {text:process.env.CHANGE_REVIEW_TEST_PYTHON +
+      ' -c "from pathlib import Path; s=Path(\'src/api.mjs\').read_text(); assert \'editedByReviewer\' in s and \'timeout = 1000\' in s"'});
+    await driver.key("Enter", 13);
+    await click("Run this command");
+    await click("Test passed");
     await publishing;
+    const reports = await vscode.workspace.fs.readDirectory(vscode.Uri.joinPath(root, ".change-review", "reports"));
+    assert.ok(reports.some(([name]) => name.startsWith("case-test-")));
     await until(() => git("ls-remote", "--heads", "origin").length > 0, "No isolated push", 30000);
     const [oid, ref] = git("ls-remote", "--heads", "origin").split(/\s+/u);
     assert.match(ref, /^refs\/heads\/changeinbox\/c-001-/u);
@@ -58,6 +66,23 @@ exports.run = async ({api, command, root, until}) => {
     assert.equal(git("show", oid+":README.md"), "# Local service");
     assert.equal(git("rev-parse", "HEAD"), head);
     assert.equal(git("ls-files", "--stage"), staged);
-    console.log("Real VS Code case commit passed: dirty guard, multiline edit, reapproval, message, override and local bare push.");
+    const reset = new vscode.WorkspaceEdit();
+    const start = doc.getText().indexOf("timeout = 3000");
+    assert.ok(start >= 0);
+    reset.replace(file, new vscode.Range(doc.positionAt(start), doc.positionAt(start + 14)), "timeout = 1000");
+    assert.ok(await vscode.workspace.applyEdit(reset));
+    await doc.save();
+    await command("refresh");
+    await until(async () => (await api.inspect()).caseAction === "trackEdits", "Revert not detected");
+    const reverting = api.inspect("caseAction");
+    await click("Confirm I reverted this edit");
+    await click("Link and review again");
+    await reverting;
+    const history = await vscode.workspace.fs.readDirectory(vscode.Uri.joinPath(root, ".change-review", "history"));
+    assert.ok(history.length >= 2);
+    const records = await Promise.all(history.map(async ([name]) => JSON.parse(Buffer.from(
+      await vscode.workspace.fs.readFile(vscode.Uri.joinPath(root, ".change-review", "history", name))).toString())));
+    assert.ok(records.some(record => record.transitions?.["C-003"]?.length === 0));
+    console.log("Real VS Code case commit passed: dirty guard, multiline edit, reapproval, message, test, override, local bare push and revert.");
   } finally { driver.close(); }
 };

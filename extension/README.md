@@ -2,7 +2,7 @@
 
 Review AI edits by task in VS Code. Open a card beside the Git diff, follow it across files, confirm individual steps and decide what to keep. Take your decisions and line notes back to the AI chat where the work began.
 
-[See the walkthrough and screenshots](https://github.com/lgyEthan/changeinbox#readme) · [Try the Python example](https://github.com/lgyEthan/changeinbox/tree/v0.4.0/examples) · [한국어 안내](https://github.com/lgyEthan/changeinbox/blob/v0.4.0/README.ko.md)
+[See the walkthrough and screenshots](https://github.com/lgyEthan/changeinbox#readme) · [Try the Python example](https://github.com/lgyEthan/changeinbox/tree/v0.4.1/examples) · [한국어 안내](https://github.com/lgyEthan/changeinbox/blob/v0.4.1/README.ko.md)
 
 ## Review your first change
 
@@ -12,9 +12,13 @@ Review AI edits by task in VS Code. Open a card beside the Git diff, follow it a
 4. Run **ChangeInbox: Import AI Review** and select that JSON file. Choose a change. Click a numbered step to reach the corresponding code. Use **Compare file** to show the diff.
 5. Select **OK** for a step you understand. Use **Add note** for a question or a revision request. Choose **Approve**, **Request revision**, **Reject** or **Hold** for the entire card. Approvals stay local. They do not merge or push code.
 
+## Review saved edits
+
+Choose **Link saved edits…** after saving your work. Assign new blocks and confirm a disappeared change only when you restored the original code. For moved code or a missing prerequisite, refresh the cards. Git-filtered paths and dirty submodules block publication.
+
 ## Commit one approved case
 
-After approval choose **Commit / Push…**. Inspect the isolated diff, check the target, and edit the commit message. Include approved dependencies or review the warnings before proceeding alone. **Commit locally** creates a separate branch from BASE. **Commit & push** sends the exact commit to that branch on the configured origin. The current checkout and staging area stay untouched.
+After approval choose **Commit / Push…**. To exercise the selection, choose **Test isolated code…** after writing your message. Enter and confirm a trusted command. It runs with your permissions in a temporary copy. A failure stops this attempt. Inspect the isolated diff, check the target, and edit the commit message. Include approved dependencies or review the warnings before proceeding alone. **Commit locally** creates a separate branch from BASE. **Commit & push** sends the exact commit to that branch on the configured origin. The current checkout and staging area stay untouched.
 
 If you edit the code, save it and select **Link saved edits…**. Check the proposed ownership, assign detached additions and approve the updated case again. Separate ambiguous changes or refresh the cards before committing.
 

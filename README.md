@@ -8,7 +8,7 @@ You asked for a small fix. The AI changed the implementation, the tests and the 
 
 **Ask for edits → Review the diff by task → Send notes back → Recheck the revision → Commit each approved task**
 
-[Install the VS Code extension](https://github.com/lgyEthan/changeinbox/releases/download/v0.4.0/changeinbox-0.4.0.vsix) · [Download the walkthrough (MP4)](https://raw.githubusercontent.com/lgyEthan/changeinbox/main/docs/images/workflow.mp4) · [Run the examples](#try-it-locally) · [Review your own code](#review-your-own-code)
+[Install the VS Code extension](https://github.com/lgyEthan/changeinbox/releases/download/v0.4.1/changeinbox-0.4.1.vsix) · [Download the walkthrough (MP4)](https://raw.githubusercontent.com/lgyEthan/changeinbox/main/docs/images/workflow.mp4) · [Run the examples](#try-it-locally) · [Review your own code](#review-your-own-code)
 
 [![Five VS Code screens show the preview fix, a changed calculation, a line note, decisions by task and the handoff.](docs/images/workflow.gif)](https://raw.githubusercontent.com/lgyEthan/changeinbox/main/docs/images/workflow.mp4)
 
@@ -64,10 +64,12 @@ The copied prompt asks the AI to check that round against the current files and 
 
 ### 5. Commit an approved case
 
-**In 0.4.0**, select **Commit / Push…** on an approved card. Check the actual diff, the excluded changes in the same files and the destination. Write your own message. Choose **Commit locally** or **Commit & push**. The latter publishes one isolated branch on `origin`. It never changes the checked-out branch or your staging area. Each distinct selection and tree starts from the review BASE, including its history.
+**In 0.4.1**, select **Commit / Push…** on an approved card. Check the actual diff, the excluded changes in the same files and the destination. Write your own message. Choose **Commit locally** or **Commit & push**. The latter publishes one isolated branch on `origin`. It never changes the checked-out branch or your staging area. Each distinct selection and tree starts from the review BASE, including its history.
 
 - If C-003 needs C-001, you can include it after approval or proceed alone after acknowledging the warning. An earlier push to a different branch does not put C-001 in this branch.
-- Edited code yourself? Save all files and choose **Link saved edits…**. Review the proposed links, including multiline edits. Assign new sections to their case and approve the changed code again. For mixed or missing sections, separate the edits or ask the original chat to refresh the cards.
+- Edited code yourself? Save all files and choose **Link saved edits…**. Review the proposed links, including multiline edits. Assign new sections to their case and approve the changed code again. If you restored a section to its original state, confirm the revert after reading the old diff. For moved or mixed edits, cancel and ask the original chat to refresh the cards.
+- If a caller needs a new function in an existing module, the preview can point to the case that defines it. Choose **Test isolated code…** before committing to run a trusted command against the selected files and their unchanged dependencies. A failed test stops that attempt. The temporary copy runs with your permissions.
+- Git filters including LFS and dirty submodules require attention before publication. Follow the repository’s Git workflow for filtered files. Resolve changes inside each submodule first.
 - Check the [publication safeguards and limitations](DEVELOPMENT.md#isolated-case-commits). [Build from source](DEVELOPMENT.md#build-and-test).
 
 ### Prefer to commit in the original chat?
@@ -107,7 +109,7 @@ The original Python constraint froze every atom except the last two. CO could ap
 
 ## Try it locally
 
-Install the [v0.4.0 VSIX](https://github.com/lgyEthan/changeinbox/releases/tag/v0.4.0) with **Extensions: Install from VSIX…**. Use VS Code 1.100+, Git and an activated **Python 3.11+** virtual environment for these demos. The extension itself requires Python 3.9+. The examples include the rendered media and prepared cards.
+Install the [v0.4.1 VSIX](https://github.com/lgyEthan/changeinbox/releases/tag/v0.4.1) with **Extensions: Install from VSIX…**. Use VS Code 1.100+, Git and an activated **Python 3.11+** virtual environment for these demos. The extension itself requires Python 3.9+. The examples include the rendered media and prepared cards.
 
 ```sh
 git clone --depth 1 https://github.com/lgyEthan/changeinbox.git

@@ -3,7 +3,7 @@
   "displayName": "ChangeInbox",
   "publisher": "change-review-tools",
   "description": "Read why your AI changed the code and approve each change in VS Code.",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "license": "MIT",
   "engines": {
     "vscode": "^1.100.0"
