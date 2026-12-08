@@ -204,7 +204,7 @@ def compare_worktree(root, base, filename=None):
 
     common_objects = git(root, "rev-parse", "--git-path", "objects").rstrip(b"\n")
     objects_path = (root / os.fsdecode(common_objects)).resolve()
-    with tempfile.TemporaryDirectory(prefix="changeinbox-git-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="patchhutch-git-") as tmp:
         temporary = Path(tmp)
         objects = temporary / "objects"
         objects.mkdir()

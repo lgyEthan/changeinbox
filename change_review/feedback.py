@@ -168,7 +168,7 @@ def export_feedback(directory, current, ids, *, include_selection=False):
             "Return feedback-reply.json beside FEEDBACK.md containing schema_version 2 and the full records for the targeted cards you are updating.",
             "Add feedback_answers entries with the original note_id and a specific answer. Preserve card IDs and current code links.",
             "If a note is outdated, identify the original question and the corresponding current code before making a claim.",
-            "When automatic import is enabled VS Code imports the completed reply. Otherwise I will use ChangeInbox: Import AI Feedback Reply and close each note after reviewing it."]
+            "When automatic import is enabled VS Code imports the completed reply. Otherwise I will use PatchHutch: Import AI Feedback Reply and close each note after reviewing it."]
     if korean:
         instructions = ["첨부한 SKILL.md를 적용해줘. FEEDBACK.md, review-feedback.json, changes.schema.json을 읽어줘.",
                         "이해함·hunk별 승인 기록과 현재 VS Code 포커스를 맥락으로 참고하고, 열린 질문마다 짚어둔 코드와 호출 경로를 근거로 답해줘.",
@@ -179,11 +179,11 @@ def export_feedback(directory, current, ids, *, include_selection=False):
                         "갱신한 카드의 전체 레코드만 schema_version 2의 feedback-reply.json으로 돌려줘.",
                         "카드 ID와 코드 링크를 유지하고, feedback_answers에 원래 note_id와 각 답변을 적어줘.",
                         "자동 가져오기가 켜져 있으면 VS Code가 답변을 읽고, 꺼져 있으면 내가 AI 답변 가져오기로 읽고, 해결된 메모와 재검토 항목을 직접 확인할게."]
-    instructions.append("임시 파일을 같은 요청 폴더에 작성한 뒤 python -m change_review validate-reply <임시파일> --json 통과 시에만 최종 이름으로 바꿔줘. open_note_ids만 새로 답하고 기존 답변은 보존해줘."
-                        if korean else "Answer open_note_ids, preserve prior replies and run python -m change_review validate-reply <draft> --json before renaming the draft.")
+    instructions.append("임시 파일을 같은 요청 폴더에 작성한 뒤 python -m patchhutch validate-reply <임시파일> --json 통과 시에만 최종 이름으로 바꿔줘. open_note_ids만 새로 답하고 기존 답변은 보존해줘."
+                        if korean else "Answer open_note_ids, preserve prior replies and run python -m patchhutch validate-reply <draft> --json before renaming the draft.")
     instructions.append(f'Include "request_id": "{target.name}" in the reply envelope. Save feedback-reply.json beside this request.'
                         if not korean else f'답변 최상위에 "request_id": "{target.name}"를 넣고 이 폴더에 feedback-reply.json으로 저장해줘.')
-    text = ["# ChangeInbox · AI 피드백" if korean else "# ChangeInbox · AI feedback", "",
+    text = ["# PatchHutch · AI 피드백" if korean else "# PatchHutch · AI feedback", "",
             "## 아래 요청문을 복사해 사용" if korean else "## Copy this request", "", "```text", *instructions,
             "```", "", "## 검토 기록" if korean else "## Review context", "", f"BASE `{base}`", ""]
     if live_context and live_context.get("active_file"):
@@ -289,7 +289,8 @@ def import_feedback(directory, source, current, *, automatic=False, accept_trans
                 notes = {n["id"]: n for n in read_notes(directory, current["base_commit"])}
                 for n in packet["notes"]:
                     if n["change_id"] in keys and (n["id"] not in notes or any(
-                            notes[n["id"]].get(k) != n.get(k) for k in ("resolved_at", "text", "kind", "hunk_id"))):
+                            notes[n["id"]].get(k) != n.get(k)
+                            for k in ("resolved_at", "text", "kind", "hunk_id", "change_id"))):
                         raise ReviewError("Reviewer notes changed since export. Refresh the request.")
                 selected_notes = {n["id"] for n in packet["notes"] if n["change_id"] in keys}
                 for nid in selected_notes:

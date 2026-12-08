@@ -56,7 +56,7 @@ def test_block_clean_filters_before_writing_raw_git_objects(repo, kind):
     repo.put("input.dat", b"LOCAL_DATA\n")
     prepare(repo, base)
     case(repo, error="Git filter")
-    assert not repo.git("branch", "--list", "changeinbox/*")
+    assert not repo.git("branch", "--list", "patchhutch/*")
 
 
 def test_filter_removed_in_worktree_still_blocks_partial_commit(repo):
@@ -84,7 +84,7 @@ def test_dirty_submodule_blocks_stale_preview(repo, state):
         child.git("add", "a")
     case(repo, "commit", "--token", p["token"], "--message", "Blocked", "--accept-risk",
          error="Dirty submodule")
-    assert not repo.git("branch", "--list", "changeinbox/*")
+    assert not repo.git("branch", "--list", "patchhutch/*")
 
 
 def test_collection_does_not_swallow_new_files_after_hunks(repo):
@@ -149,7 +149,7 @@ def test_isolated_test_is_bound_to_preview_and_leaves_no_ref(repo):
     source[3] = "x3 = 5\n"
     repo.put("source.py", "".join(source).encode())
     case(repo, "test", "--token", p["token"], "--test-command", cmd, error="Track edits")
-    assert not repo.git("branch", "--list", "changeinbox/*")
+    assert not repo.git("branch", "--list", "patchhutch/*")
 
 
 def test_reverting_a_required_case_keeps_records_until_reclassified(repo):

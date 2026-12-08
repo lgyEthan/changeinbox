@@ -113,7 +113,7 @@ def validate(root, directory, current, execute):
     if not report["errors"]:
         report["errors"].extend(collect_media(directory, data)[1])
     expected_snapshot = {key: current[key] for key in ("base_commit", "files")}
-    if (not isinstance(stored, dict) or stored.get("tool_version") not in ("0.1.8", "0.1.9", "0.2.0", "0.3.0", "0.3.1", "0.4.0", __version__)
+    if (not isinstance(stored, dict) or stored.get("tool_version") not in ("0.1.8", "0.1.9", "0.2.0", "0.3.0", "0.3.1", "0.4.0", "0.4.1", __version__)
             or stored.get("snapshot_version", 1) != 1
             or any(stored.get(key) != value for key, value in expected_snapshot.items())):
         report["errors"].insert(0, {
@@ -222,8 +222,8 @@ def print_result(command, result):
             print(describe_violation(violation))
 
 
-def main(argv=None):
-    parser = argparse.ArgumentParser(prog="python -m change_review")
+def main(argv=None, *, prog="python -m change_review"):
+    parser = argparse.ArgumentParser(prog=prog)
     parser.add_argument("--version", action="version", version=__version__)
     commands = parser.add_subparsers(dest="command", required=True)
     init = commands.add_parser("init", help="initialize a review against a commit")
@@ -242,10 +242,18 @@ def main(argv=None):
     track.add_argument("--token")
     track.add_argument("--confirm-revert", action="append", default=[])
     track.add_argument("--assign", action="append", default=[], metavar="HUNK=C-ID")
+    regroup = commands.add_parser("case-regroup", help="preview or confirm moving reviewed code between cases")
+    regroup.add_argument("--change", required=True)
+    destination = regroup.add_mutually_exclusive_group(required=True)
+    destination.add_argument("--target")
+    destination.add_argument("--title")
+    regroup.add_argument("--hunk", action="append", required=True)
+    regroup.add_argument("--token")
     case_commands = []
     for name in ("case-plan", "case-test", "case-commit", "case-push"):
         operation = commands.add_parser(name, help="review, commit or push selected approved cases")
         operation.add_argument("--change", action="append", required=True)
+        operation.add_argument("--stack", action="store_true", help="prepare separate dependent commits in order")
         if name != "case-plan":
             operation.add_argument("--token", required=True)
             operation.add_argument("--accept-risk", action="store_true")
@@ -253,6 +261,8 @@ def main(argv=None):
             operation.add_argument("--test-command", required=True)
         if name == "case-commit":
             operation.add_argument("--message", required=True)
+            operation.add_argument("--step-message", action="append", default=[], metavar="C-ID=MESSAGE",
+                                   help="override an intermediate commit's message in a stack")
         if name == "case-push":
             operation.add_argument("--commit", required=True)
         case_commands.append(operation)
@@ -281,7 +291,7 @@ def main(argv=None):
     ingest.add_argument("--automatic", action="store_true", help=argparse.SUPPRESS)
     ingest.add_argument("--accept-transitions", action="store_true", help="confirm card splits, merges or retirement")
     ingest.add_argument("--feedback", action="store_true", help="merge revised cards and answers into the existing review")
-    for command in (init, hunks, validation, preview, dashboard, release, revisions, feedback, probe, logs, handoff, transfer, check, ingest, track, *case_commands):
+    for command in (init, hunks, validation, preview, dashboard, release, revisions, feedback, probe, logs, handoff, transfer, check, ingest, track, regroup, *case_commands):
         command.add_argument("--json", action="store_true", help="emit JSON")
     args = parser.parse_args(argv)
     try:
@@ -335,6 +345,11 @@ def main(argv=None):
             from . import cases
             result = cases.test_selection(root, directory, read_base(directory), args,
                                           check_arguments(args.test_command))
+        elif args.command == "case-regroup":
+            from .regroup import regroup
+            with card_lock(directory):
+                result = regroup(directory, read_base(directory), args.change, args.target,
+                                 args.title, args.hunk, args.token)
         elif args.command.startswith("case-"):
             from . import cases, tracking
             with card_lock(directory):

@@ -60,7 +60,7 @@ async function checkCompactDisclosure(api, command) {
     // Enter the embedded editor through its non-interactive margin before focusing a control.
     const {result} = await devtools("Runtime.evaluate", {expression:
       "Array.from(document.querySelectorAll('iframe')).map(f=>f.getBoundingClientRect().toJSON()).filter(r=>r.width>0 && r.height>0)", returnByValue: true});
-    assert.equal(result.value.length, 1, "Expected only the ChangeInbox webview in the test window");
+    assert.equal(result.value.length, 1, "Expected only the PatchHutch webview in the test window");
     const rect = result.value[0];
     if (rect) {
       const point = {x: rect.x + 4, y: rect.y + rect.height / 2, button: "left", clickCount: 1};
@@ -153,7 +153,7 @@ function responseFor(input) {
 }
 
 async function run() {
-  const ext = vscode.extensions.getExtension("change-review-tools.changeinbox");
+  const ext = vscode.extensions.getExtension("change-review-tools.patchhutch");
   const root = vscode.workspace.workspaceFolders[0].uri;
   const dir = path.join(root.fsPath, ".change-review");
   const command = (name, ...args) => vscode.commands.executeCommand("changeReview." + name, ...args);

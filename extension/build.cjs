@@ -29,13 +29,16 @@ async function build() {
     fs.writeFile(path.join(dist, "card.css"), style + "\n" + mapStyle +
       "\n" + await fs.readFile(path.join(__dirname, "src/panel.css"), "utf8")),
     fs.copyFile(path.join(project, "LICENSE"), path.join(__dirname, "LICENSE")),
-    fs.cp(path.join(project, ".agents", "skills", "changeinbox"), path.join(dist, "skills", "changeinbox"), {recursive: true}),
+    fs.cp(path.join(project, "patchhutch"), path.join(dist, "python", "patchhutch"), {
+      recursive: true, filter: (file) => !file.includes("__pycache__"),
+    }),
+    fs.cp(path.join(project, ".agents", "skills", "patchhutch"), path.join(dist, "skills", "patchhutch"), {recursive: true}),
     fs.cp(path.join(project, "change_review"), path.join(dist, "python", "change_review"), {
       recursive: true, filter: (file) => !file.includes("__pycache__"),
     }).then(() => fs.copyFile(
-      path.join(project, ".agents", "skills", "changeinbox", "SKILL.md"),
+      path.join(project, ".agents", "skills", "patchhutch", "SKILL.md"),
       path.join(dist, "python", "change_review", "SKILL.md"),
-    )).then(() => fs.cp(path.join(project, ".agents", "skills", "changeinbox", "references"),
+    )).then(() => fs.cp(path.join(project, ".agents", "skills", "patchhutch", "references"),
       path.join(dist, "python", "change_review", "references"), {recursive:true})),
   ]);
 }

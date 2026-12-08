@@ -8,7 +8,7 @@ from setuptools.command.build_py import build_py
 class BuildWithSkill(build_py):
     def run(self):
         super().run()
-        skill = Path(__file__).parent / ".agents" / "skills" / "changeinbox" / "SKILL.md"
+        skill = Path(__file__).parent / ".agents" / "skills" / "patchhutch" / "SKILL.md"
         target = Path(self.build_lib) / "change_review"
         (target / "authoring.md").unlink(missing_ok=True)
         copyfile(skill, target / "SKILL.md")

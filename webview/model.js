@@ -61,6 +61,7 @@
           && typeof message.hunkId === "string" && hunkId.test(message.hunkId);
       case "caseCommit":
       case "trackEdits":
+      case "caseRegroup":
       case "openRelated":
         return hasKeys(message, ["type", "id"])
           && typeof message.id === "string" && changeId.test(message.id);

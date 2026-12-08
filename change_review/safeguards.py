@@ -28,7 +28,7 @@ def check_filters(root, paths, tree=None):
         inspect("--cached")
     else:
         # A separate index also supports Git versions predating check-attr --source.
-        with TemporaryDirectory(prefix="changeinbox-attrs-") as tmp:
+        with TemporaryDirectory(prefix="patchhutch-attrs-") as tmp:
             env = {**os.environ, "GIT_INDEX_FILE": str(Path(tmp) / "index")}
             git(root, "read-tree", tree, env=env)
             inspect("--cached", env=env)

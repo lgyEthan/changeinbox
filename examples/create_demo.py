@@ -207,7 +207,7 @@ def create_demo(root, prepare_only=False, locale="en"):
         return subprocess.check_output(["git", *args], cwd=root, env=env, text=True).strip()
 
     git("init", "--quiet", "--initial-branch=main")
-    git("config", "user.name", "ChangeInbox Demo")
+    git("config", "user.name", "PatchHutch Demo")
     git("config", "user.email", "demo@example.invalid")
     git("config", "core.autocrlf", "false")
     ignore = shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store", ".pytest_cache")

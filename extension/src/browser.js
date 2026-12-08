@@ -41,6 +41,7 @@
     handoff.title = korean ? "모든 카드와 대화를 저장하고, 기존 개발 채팅용 논의 요청문을 복사합니다."
       : "Save all decisions and conversations, then copy a discussion prompt for the original chat.";
     document.getElementById("export-handoff").textContent = korean ? "전체 검토 결과 내보내기" : "Export complete review";
+    document.getElementById("stage-handoff").textContent = korean ? "기존 AI 터미널에 인계문 입력" : "Stage handoff in an existing AI terminal";
     const copyPrompt = document.getElementById("copy-ai-prompt");
     if (copyPrompt) copyPrompt.textContent = korean ? "설명 요청문 복사" : "Copy explanation request";
     document.getElementById("copy-edit-prompt").textContent = korean ? "한 구간 수정 요청문 복사" : "Copy single-step edit request";
@@ -86,6 +87,7 @@
     }
     if (action === "compareFile") compare.click();
     if (action === "caseAction") host.querySelector("[data-case-action]")?.click();
+    if (action === "caseRegroup") host.querySelector(".regroup-button")?.click();
     if (action === "approve") host.querySelector('[data-decision="approved"]')?.click();
     if (/^related:C-[0-9]{3}$/u.test(action)) host.querySelector(`[data-related-change="${action.slice(8)}"]`)?.click();
     if (/^release:C-[0-9]{3}$/u.test(action)) host.querySelector(`[data-release-change="${action.slice(8)}"]`)?.click();
@@ -184,6 +186,8 @@
       feedback: host.querySelector(".feedback-panel")?.textContent,
       caseAction: host.querySelector("[data-case-action]")?.dataset.caseAction,
       staleBanner: host.querySelector(".stale-banner")?.textContent ?? null,
+      approvalDelta: host.querySelector(".approval-delta")?.textContent ?? null,
+      regroupAction: !host.querySelector(".regroup-button")?.hidden && !!host.querySelector(".regroup-button"),
       hunkToggles: [...host.querySelectorAll(".guide-hunk-toggle")].map((node) => ({key: node.dataset.focusKey, pressed: node.getAttribute("aria-pressed")})),
       themeClass: document.body.className,
     };

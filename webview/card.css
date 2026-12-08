@@ -330,3 +330,8 @@ body.vscode-light, body.vscode-high-contrast-light, :root[data-theme="light"] {
 .line-note.follow-up { margin-left:10px; padding-left:10px; border-left:2px solid var(--review-border); }
 .thread-code { font:12px/1.55 var(--review-mono); overflow:auto; max-height:16em; white-space:pre-wrap; overflow-wrap:anywhere; background:var(--review-code); padding:7px; }
 .feedback-panel .line-note { overflow-wrap:anywhere; }
+.approval-delta { border-inline-start: 2px solid var(--vscode-focusBorder, currentColor); }
+.approval-delta-list { margin: 0; padding-inline-start: 18px; overflow-wrap: anywhere; }
+.approval-delta-list li + li { margin-top: 4px; }
+.approval-delta-details summary { cursor: pointer; font-weight: 600; }
+.regroup-button { margin-block-end: 8px; min-width: 0; white-space: normal; text-align: start; }

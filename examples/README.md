@@ -1,6 +1,6 @@
 # A one-line preview fix changed the calculator input
 
-[한국어](README.ko.md) · [ChangeInbox](../README.md) · [Run the example](../README.md#try-it-locally)
+[한국어](README.ko.md) · [PatchHutch](../README.md) · [Run the example](../README.md#try-it-locally)
 
 The request was to **show FCC copper as a cube with 3.61 Å edges**. Both v_ase renders below use the same lattice constant, camera and scale.
 
@@ -15,7 +15,7 @@ The request was to **show FCC copper as a cube with 3.61 Å edges**. Both v_ase 
 
 With just `fcc`, [ASE](https://docs.ase-lib.org/_modules/ase/build/bulk.html) selects the smallest repeating unit. Rotating it leaves its angles unchanged. Requesting `cubic=True` changes the cell that encloses the lattice. The volume and number of atoms both quadruple, so the volume per atom stays at 11.76147025 Å³.
 
-[Inspect the original VS Code diff](../docs/images/review-diff.png) · [Check what the energy test missed](../docs/images/review-metrics.png) · [Watch the review walkthrough](https://raw.githubusercontent.com/lgyEthan/changeinbox/main/docs/images/workflow.mp4)
+[Inspect the original VS Code diff](../docs/images/review-diff.png) · [Check what the energy test missed](../docs/images/review-metrics.png) · [Watch the review walkthrough](https://raw.githubusercontent.com/lgyEthan/patchhutch/main/docs/images/workflow.mp4)
 
 ## What should we keep?
 
@@ -44,7 +44,7 @@ python .change-review/ai/energy_probe.py
 
 The atom counts alone cannot tell you the runtime or memory cost. After revising the calculation, update the expected input count in the energy probe to reflect the new agreement.
 
-From the ChangeInbox repository root, run both test suites and regenerate the display coordinates.
+From the PatchHutch repository root, run both test suites and regenerate the display coordinates.
 
 ```sh
 (cd examples/before && python -B -m unittest discover -s test -v)
@@ -54,4 +54,4 @@ python -B examples/render_inputs.py ../copper-render-inputs
 
 The [regression check](../tests/test_python_demo.py) puts the old preview back in a temporary copy and checks that the new test fails. It then restores the fixed preview, reverts only the calculation and verifies that all four tests pass.
 
-The [render input script](render_inputs.py) writes display-only coordinates. Both PNGs were rendered at 760 × 760 with an orthographic camera in v_ase 0.3.8. The example was written for ChangeInbox. ASE behaves as documented. [Credits](../THIRD_PARTY.md)
+The [render input script](render_inputs.py) writes display-only coordinates. Both PNGs were rendered at 760 × 760 with an orthographic camera in v_ase 0.3.8. The example was written for PatchHutch. ASE behaves as documented. [Credits](../THIRD_PARTY.md)

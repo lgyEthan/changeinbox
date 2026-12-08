@@ -115,6 +115,47 @@
     return box;
   }
 
+  function sinceApproval(delta, reveal, t) {
+    if (!delta) return null;
+    const box = section(t("Since your last approval", "마지막 승인 이후 바뀐 것"));
+    box.classList.add("approval-delta");
+    const list = element("ul", "approval-delta-list");
+    for (const [key, title] of [["changed", t("Edited", "수정")], ["added", t("Added", "추가")],
+      ["removed", t("Removed from this case", "이 케이스에서 빠짐")]]) {
+      for (const item of delta[key] ?? []) {
+        const place = item.path ? item.path + (item.line ? " L" + item.line : "") : item.id;
+        const line = element("li", "");
+        line.append(element("strong", "", title + " · "));
+        if (key === "removed" || !item.line) line.append(document.createTextNode(place));
+        else {
+          const link = button(place, () => reveal(item.id, item.line), "utility-link");
+          link.dataset.focusKey = "approval-delta-" + item.id;
+          line.append(link);
+        }
+        list.append(line);
+      }
+    }
+    for (const row of delta.sections ?? []) {
+      const label = row.key === "explanation" ? t("Explanation updated", "설명 변경") : t("Evidence or AI answer updated", "근거 또는 AI 답변 변경");
+      const line = element("li", "");
+      const before = row.before.filter(item => !row.after.includes(item));
+      const after = row.after.filter(item => !row.before.includes(item));
+      if (!before.length && !after.length) line.append(element("strong", "", label));
+      else {
+        const changes = element("details", "approval-delta-details");
+        changes.dataset.detailKey = "approval-delta-" + row.key;
+        changes.append(element("summary", "", label));
+        for (const [prefix, items] of [[t("Previous · ", "이전 · "), before], [t("Current · ", "현재 · "), after]]) {
+          for (const item of items) changes.append(element("p", "", prefix + item));
+        }
+        line.append(changes);
+      }
+      list.append(line);
+    }
+    box.append(list);
+    return box;
+  }
+
   function guidePanel(change, hunks, reveal, progress, post, t) {
     const byId = new Map(hunks.map((part) => [part.id, part]));
     const list = element("ol", "walkthrough");
@@ -123,6 +164,12 @@
       ? t(`Code walkthrough · ${hCounts.approved}/${hCounts.total} ok`, `코드에서 보기 · ${hCounts.approved}/${hCounts.total}개 확인`)
       : t("Code walkthrough", "코드에서 보기");
     const panel = section(headingText, list);
+    if (progress.canRegroup) {
+      const organize = button(t("Move code between cases…", "코드를 다른 케이스로 옮기기…"),
+        () => post({type: "caseRegroup", id: change.id}), "quiet-button regroup-button");
+      organize.dataset.focusKey = "caseRegroup";
+      panel.insertBefore(organize, list);
+    }
     const steps = new Map();
     const multiHunk = change.hunks.length > 1;
     for (const [index, step] of change.walkthrough.entries()) {
@@ -327,7 +374,7 @@
       row.append(markdown(item.claim), inline(element("p", "detail"), t("Check · ", "확인 방법 · ") + item.how_to_verify));
       if (validCommand(item.cmd)) {
         const archive = /^python(?:3(?:\.\d+)?)?\s/u.test(item.cmd)
-          ? "python -m change_review probe " + change.id + " unverified " + (index + 1) : item.cmd;
+          ? "python -m patchhutch probe " + change.id + " unverified " + (index + 1) : item.cmd;
         row.append(commandRow(archive, post, t));
       }
       for (const run of [...history].reverse()) row.append(showRun(run, t));
@@ -880,7 +927,7 @@
 
     function onMessage(message) {
       if (!validHostMessage(message)) {
-        console.warn("Ignored invalid ChangeInbox message");
+        console.warn("Ignored invalid PatchHutch message");
         return;
       }
       if (message.type === "theme") {
@@ -931,6 +978,8 @@
       body.append(header(payload, t));
       const banner = staleBanner(progress, post, t);
       if (banner) body.append(banner);
+      const delta = sinceApproval(progress.reviewDelta, reveal, t);
+      if (delta) body.append(delta);
       body.append(headlinePanel(change, audit, progress, t, () => proofHeading.focus()));
       if (payload.decision?.decision === "revise" && payload.decision.note) {
         body.append(element("p", "detail saved-revision", t("Revision note · ", "수정 요청 메모 · ") + payload.decision.note));

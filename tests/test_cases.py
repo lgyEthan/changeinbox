@@ -1,6 +1,9 @@
 """Every push test targets an isolated bare repository, never a user's remote."""
 import json
 import os
+import shlex
+import sys
+from pathlib import Path
 
 import pytest
 
@@ -42,6 +45,101 @@ def reapprove(repo, key="C-001"):
     data["decisions"][key] = {"decision": "approved", "bound_hunks": [
         {"id": h, "content_sha256": hunks[h]["content_sha256"]} for h in card["hunks"]]}
     write_json(repo.review / "decisions.json", data)
+
+
+def test_series_uses_an_exact_ordered_tree_per_commit_and_per_test(repo, tmp_path):
+    base, source, data, _ = make_review(repo)
+    data["changes"][0]["requires"] = ["C-002"]
+    write_json(repo.review / "changes.json", data)
+    remote = tmp_path / "series.git"
+    repo.git("init", "--bare", str(remote))
+    repo.git("remote", "add", "origin", str(remote))
+    ids = ("C-001", "C-002")
+    plan = case(repo, "plan", "--stack", ids=ids)
+    one, two = plan["stages"]
+    assert [one["changes"], two["changes"]] == [["C-002"], ["C-001"]]
+    assert "+x30 = 99" in one["patch"] and "x3 = 9" not in one["patch"]
+    assert "+x3 = 9" in two["patch"] and "x30 = 99" not in two["patch"]
+    command = shlex.join([sys.executable, "-c", "import source; print(source.x3, source.x30)"])
+    check = case(repo, "test", "--stack", "--token", plan["token"], "--test-command", command, ids=ids)
+    assert [step["output"].strip() for step in check["stages"]] == ["3 99", "9 99"]
+    first_fails = shlex.join([sys.executable, "-c", "import source; assert source.x3 == 9"])
+    failed = case(repo, "test", "--stack", "--token", plan["token"], "--test-command", first_fails,
+                  ids=ids, error="Project test failed")
+    assert failed["skipped"] == [["C-001"]]
+    assert not repo.git("branch", "--list", "patchhutch/*")
+    publish = ("--stack", "--token", plan["token"])
+    result = case(repo, "commit", *publish, "--step-message", "C-002=Support", "--message", "Use support", ids=ids)
+    tip = result["commit"]
+    assert repo.git("show", "-s", "--format=%s", tip+"^").strip() == b"Support"
+    assert repo.git("show", "-s", "--format=%s", tip).strip() == b"Use support"
+    assert repo.git("rev-parse", tip+"^^").strip().decode() == base
+    assert repo.git("show", tip+":source.py") == "".join(source).encode()
+    assert case(repo, "plan", "--stack", ids=ids)["existing"] == tip
+    assert case(repo, "push", *publish, "--commit", tip, ids=ids)["pushed"]
+    assert repo.git("ls-remote", "--refs", "origin").decode().strip() == tip + "\trefs/heads/" + plan["branch"]
+    assert repo.git("rev-parse", "HEAD").strip().decode() == base
+
+
+def test_regroup_splits_moves_and_merges_without_transferring_approval(repo):
+    source = [f"x{i} = {i}\n" for i in range(46)]
+    repo.put("original.py", "".join(source).encode())
+    repo.put("peer.py", b"peer = False\n")
+    base = repo.commit()
+    source[3] = "x3 = 9\n"
+    source[36] = "x36 = 99\n"
+    working = "".join(source).encode()
+    repo.put("original.py", working)
+    repo.put("peer.py", b"peer = True\n")
+    from change_review.hunks import snapshot
+    first, move, other = hunk_index(snapshot(repo.root, base))
+    data, decisions = prepare(repo, base, [[first, move], [other]])
+    data["changes"][0].update(release_unit="API")
+    data["changes"][1].update(requires=["C-001"])
+    note_id = "01234567-89ab-cdef-0123-456789abcdef"
+    data["changes"][0]["feedback_answers"] = [{"note_id": note_id, "answer": "Keep this anchor."}]
+    write_json(repo.review / "changes.json", data)
+    sha = hunk_index(read_json(repo.review / "hunks.json"))[move]["content_sha256"]
+    notes = {"base_commit": base, "notes": [{"id": note_id, "change_id": "C-001", "hunk_id": move,
+             "content_sha256": sha, "path": "original.py", "line": 37, "kind": "question", "text": "What reads this?"}]}
+    write_json(repo.review / "feedback.json", notes)
+    before_round = invoke(repo, "export-handoff")
+    args = ("regroup", "--hunk", move, "--title", "Rethink the bound")
+    split = case(repo, *args)
+    assert split["target"] == "C-003" and split["moved_notes"] == 1 and not split["retired"]
+    assert read_json(repo.review / "changes.json") == data
+    changed = {**decisions, "decisions": {**decisions["decisions"], "C-001": {
+        **decisions["decisions"]["C-001"], "note": "Changed after preview"}}}
+    write_json(repo.review / "decisions.json", changed)
+    case(repo, *args, "--token", split["token"], error="changed. Preview")
+    write_json(repo.review / "decisions.json", decisions)
+    confirmed = case(repo, *args, "--token", split["token"])
+    archived = read_json(Path(confirmed["history"]))
+    assert archived["previous"] == data and archived["decisions"] == decisions
+    old, dependent, new = read_json(repo.review / "changes.json")["changes"]
+    assert old["hunks"] == [first] and new["hunks"] == [move]
+    assert dependent["requires"] == ["C-001", "C-003"]
+    assert new["feedback_answers"] == data["changes"][0]["feedback_answers"]
+    assert new["verified"] == []
+    assert read_json(repo.review / "feedback.json")["notes"][0]["change_id"] == "C-003"
+    after_round = invoke(repo, "export-handoff")
+    assert after_round["delta"]["previous"] == before_round["round_id"]
+    assert after_round["delta"]["reassigned_steps"] == [{"id": move, "from": ["C-001"], "to": ["C-003"]}]
+    assert "C-001 → C-003" in Path(after_round["summary"]).read_text(encoding="utf-8")
+    for key in ("C-001", "C-003"):
+        status = read_json(repo.review / "decisions.json")["decisions"][key]
+        assert status["decision"] == "pending" and status["bound_hunks"] == []
+    case(repo, "plan", ids=("C-002",), error="approve every")
+    merge = ("regroup", "--hunk", move, "--target", "C-001")
+    pending = case(repo, *merge, ids=("C-003",))
+    assert pending["retired"]
+    case(repo, *merge, "--token", pending["token"], ids=("C-003",))
+    final, dependent = read_json(repo.review / "changes.json")["changes"]
+    assert final["hunks"] == [first, move] and dependent["requires"] == ["C-001"]
+    assert read_json(repo.review / "feedback.json")["notes"][0]["change_id"] == "C-001"
+    assert (repo.root / "original.py").read_bytes() == working
+    assert not repo.git("diff", "--cached", "--name-only")
+    assert case(repo, *args)["target"] == "C-004"
 
 
 def test_push_only_selected_bytes_and_leave_staging_untouched(repo, tmp_path):
@@ -89,7 +187,7 @@ def test_dependency_warning_can_be_overridden_or_included(repo):
     assert p["warnings"][0]["reason"] == "The caller needs this value."
     args = ("commit", "--token", p["token"], "--message", "Only one")
     case(repo, *args, error="acknowledgement")
-    assert not repo.git("branch", "--list", "changeinbox/*")
+    assert not repo.git("branch", "--list", "patchhutch/*")
     oid = case(repo, *args, "--accept-risk")["commit"]
     assert b"x30 = 99" not in repo.git("show", oid+":source.py")
     ids = ("C-001", "C-002")
@@ -257,7 +355,7 @@ def test_no_pending_or_ambiguous_hunk_can_be_forced(repo):
     write_json(repo.review / "changes.json", data)
     write_json(repo.review / "config.json", {"base_commit":base,"review_collection":True})
     case(repo, error="shared code")
-    assert not repo.git("branch", "--list", "changeinbox/*")
+    assert not repo.git("branch", "--list", "patchhutch/*")
 
 
 @pytest.mark.parametrize("statement", ["from .helper import value", "import pkg.helper", "from . import helper"])

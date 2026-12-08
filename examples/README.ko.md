@@ -15,7 +15,7 @@
 
 `fcc`만 지정하면 [ASE](https://docs.ase-lib.org/_modules/ase/build/bulk.html)는 가장 작은 반복 단위인 원시 셀을 선택합니다. 왼쪽을 돌려도 셀의 각도는 변하지 않습니다. 오른쪽처럼 정육면체로 보려면 생성 단계에서 `cubic=True`를 지정해야 합니다. 셀 부피와 원자 수가 함께 네 배가 되므로 원자당 부피는 양쪽 모두 11.76147025 Å³입니다.
 
-[VS Code에서 본 코드 차이](../docs/images/ko/review-diff.png) · [에너지 테스트가 놓친 입력 확인](../docs/images/ko/review-metrics.png) · [검토 과정 영상](https://raw.githubusercontent.com/lgyEthan/changeinbox/main/docs/images/ko/workflow.mp4)
+[VS Code에서 본 코드 차이](../docs/images/ko/review-diff.png) · [에너지 테스트가 놓친 입력 확인](../docs/images/ko/review-metrics.png) · [검토 과정 영상](https://raw.githubusercontent.com/lgyEthan/patchhutch/main/docs/images/ko/workflow.mp4)
 
 ## 무엇을 승인할까?
 
@@ -44,7 +44,7 @@ python .change-review/ai/energy_probe.py
 
 원자 수가 네 배라는 결과만으로 실행 시간이나 메모리 증가량을 알 수는 없습니다. 수정 요청을 반영하면 계산 검사의 기대값도 새 요구사항에 맞춰 바꿔야 합니다.
 
-ChangeInbox 저장소 루트에서 아래 명령을 실행하면 변경 전후 테스트와 렌더링용 좌표를 재현할 수 있습니다.
+PatchHutch 저장소 루트에서 아래 명령을 실행하면 변경 전후 테스트와 렌더링용 좌표를 재현할 수 있습니다.
 
 ```sh
 (cd examples/before && python -B -m unittest discover -s test -v)
@@ -54,4 +54,4 @@ python -B examples/render_inputs.py ../copper-render-inputs
 
 [회귀 검사](../tests/test_python_demo.py)는 임시 복사본에서 예전 미리보기 함수에 새 테스트가 실패하는지, 미리보기 수정은 유지하고 계산 함수만 원복했을 때 네 테스트가 모두 통과하는지 확인합니다.
 
-[렌더링 입력 생성기](render_inputs.py)는 그림용 좌표만 별도 파일로 저장합니다. v_ase 0.3.8에서 760×760 직교 투영으로 두 그림을 만들었습니다. 이 예제는 ChangeInbox를 위해 작성했으며 ASE 자체의 결함을 다루지 않습니다. [출처](../THIRD_PARTY.md)
+[렌더링 입력 생성기](render_inputs.py)는 그림용 좌표만 별도 파일로 저장합니다. v_ase 0.3.8에서 760×760 직교 투영으로 두 그림을 만들었습니다. 이 예제는 PatchHutch를 위해 작성했으며 ASE 자체의 결함을 다루지 않습니다. [출처](../THIRD_PARTY.md)

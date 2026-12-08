@@ -75,7 +75,7 @@ async function run() {
   const reply = path.join(review, "ai", "changes.json");
   await writeFile(reply, JSON.stringify({schema_version: 2, changes: cards}));
   await command("import", vscode.Uri.file(reply));
-  const api = await vscode.extensions.getExtension("change-review-tools.changeinbox").activate();
+  const api = await vscode.extensions.getExtension("change-review-tools.patchhutch").activate();
   assert.equal(input.files.find((file) => file.path === "src/renamed-route.mjs").old_path, "src/old-route.mjs");
   const renderer = await debugRenderer();
   const focusDiffSide = async (uri, pane) => {

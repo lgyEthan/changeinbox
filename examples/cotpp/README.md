@@ -1,6 +1,6 @@
 # The calculation converged. Why did the molecule stay still?
 
-[한국어](README.ko.md) · [Run both examples](../../README.md#try-it-locally) · [Compare the paths](https://raw.githubusercontent.com/lgyEthan/changeinbox/main/examples/cotpp/media/en/comparison.mp4)
+[한국어](README.ko.md) · [Run both examples](../../README.md#try-it-locally) · [Compare the paths](https://raw.githubusercontent.com/lgyEthan/patchhutch/main/examples/cotpp/media/en/comparison.mp4)
 
 A molecule called cobalt tetraphenylporphyrin (CoTPP) sits on a copper surface. Carbon monoxide (CO) approaches from above. The request was to keep the copper still while letting the molecule respond. Follow the **green Co atom** in the middle. The red atom is oxygen in the incoming CO.
 
@@ -35,7 +35,7 @@ The [new setup](after/migration.py#L12) selects copper by element. The endpoint 
 python .change-review/ai/probes/cotpp_co.py
 ```
 
-From the ChangeInbox repository, run the regression test against **both** revisions in temporary directories.
+From the PatchHutch repository, run the regression test against **both** revisions in temporary directories.
 
 ```sh
 python -m pip install pytest

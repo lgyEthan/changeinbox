@@ -232,7 +232,7 @@ def test_regenerate_preserves_legacy_approval(pair):
 @pytest.mark.parametrize("name", ["question", "revision", "revert", "split", "merge"])
 def test_examples_preview_then_import(pair, name):
     directory, current, data = pair
-    example = read_json(Path(".agents/skills/changeinbox/references") / (name + ".json"))
+    example = read_json(Path(".agents/skills/patchhutch/references") / (name + ".json"))
     a, b = data["changes"]
     b["requires"] = []
     if name in ("split", "revert"):

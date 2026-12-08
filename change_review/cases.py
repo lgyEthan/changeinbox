@@ -4,6 +4,7 @@ import ast
 import os
 import re
 import subprocess
+from time import monotonic
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.parse import urlsplit
@@ -117,12 +118,9 @@ def existing_commit(root, ref, base, tree):
     return oid
 
 
-def plan(root, directory, base, ids):
-    selected = set(ids)
+def read_plan_inputs(root, directory, base):
     data = annotations(directory)
     cards = {c["id"]: c for c in data["changes"]}
-    if not selected or selected - cards.keys() or len(ids) != len(selected):
-        raise ReviewError("Choose distinct existing case IDs")
     stored = read_json(directory / "hunks.json")
     current = snapshot(root, base)
     if stored.get("base_commit") != base or stored.get("files") != current["files"]:
@@ -138,6 +136,36 @@ def plan(root, directory, base, ids):
     untracked = _snapshot_parts(current).keys() - owner.keys() - exclusions(directory, current)
     if untracked:
         raise ReviewError("Track edits before committing. Unassigned changes: " + ", ".join(sorted(untracked)))
+    if git(root, "ls-files", "-u", "-z"):
+        raise ReviewError("Resolve Git merge conflicts before preparing a case")
+    if git(root, "ls-tree", "-z", base, "--", ".change-review"):
+        raise ReviewError("The comparison base already contains private review data")
+    feedback = read_json(directory / "feedback.json", optional=True) or {}
+    remote, remote_hash = destination(root)
+    return {"cards": cards, "current": current, "rows": rows, "owners": owner,
+            "feedback": feedback, "remote": remote,
+            "fingerprint": digest([current["files"], data, decisions, feedback, remote_hash])}
+
+
+def plan(root, directory, base, ids, *, stack=False):
+    inputs = read_plan_inputs(root, directory, base)
+    info = plan_tree(root, base, ids, inputs, inspect_branch=not stack)
+    if stack:
+        from .stacked import extend_plan
+
+        def prefix(selected):
+            return plan_tree(root, base, selected, inputs, inspect_branch=False)
+
+        return extend_plan(root, base, info, inputs["cards"].values(), prefix)
+    return info
+
+
+def plan_tree(root, base, ids, inputs, *, inspect_branch):
+    selected = set(ids)
+    cards, rows, owner = inputs["cards"], inputs["rows"], inputs["owners"]
+    current = inputs["current"]
+    if not selected or selected - cards.keys() or len(ids) != len(selected):
+        raise ReviewError("Choose distinct existing case IDs")
     selected_hunks = set()
     for key in sorted(selected):
         row = rows[key]
@@ -153,12 +181,8 @@ def plan(root, directory, base, ids):
             selected_hunks.add(hid)
     if not selected_hunks:
         raise ReviewError("Empty case")
-    if git(root, "ls-files", "-u", "-z"):
-        raise ReviewError("Resolve Git merge conflicts before preparing a case")
-    if git(root, "ls-tree", "-z", base, "--", ".change-review"):
-        raise ReviewError("The comparison base already contains private review data")
     entries, _ = select_entries(root, base, None, current, selected_hunks)
-    with TemporaryDirectory(prefix="changeinbox-case-") as scratch:
+    with TemporaryDirectory(prefix="patchhutch-case-") as scratch:
         tree = make_tree(root, Path(scratch), entries)
     flags = ["diff", "--no-ext-diff", "--no-textconv", "--no-color", "--no-relative", "--no-renames"]
     paths = [os.fsdecode(p) for p in git(root, *flags, "--name-only", "-z", base, tree, "--").split(b"\0") if p]
@@ -178,8 +202,7 @@ def plan(root, directory, base, ids):
             if h["kind"] == "file":
                 warnings.append({"kind": "metadata", "source": file["path"],
                                  "reason": ", ".join(sorted(owner[h["id"]])) or h["id"]})
-    feedback = read_json(directory / "feedback.json", optional=True) or {}
-    for note in feedback.get("notes", []):
+    for note in inputs["feedback"].get("notes", []):
         if note.get("change_id") in selected and note.get("kind") == "revision" and not note.get("resolved_at"):
             warnings.append({"source": note["change_id"], "kind": "revision", "reason": note["text"]})
     python_files = [p for p in paths if p.endswith(".py") and p in entries and entries[p].mode.startswith(b"100")]
@@ -196,14 +219,13 @@ def plan(root, directory, base, ids):
             warnings.extend(symbol_warnings(path, source, missing_symbols, rows))
         except (ValueError, SyntaxError, OverflowError, RecursionError) as error:
             warnings.append({"kind": "syntax", "source": path, "reason": str(error)})
-    remote, remote_hash = destination(root)
     key = digest([base, sorted(selected), tree])
-    branch = "changeinbox/" + sorted(selected)[0].lower() + "-" + key[:16]
+    branch = "patchhutch/" + sorted(selected)[0].lower() + "-" + key[:16]
     ref = "refs/heads/" + branch
-    existing = existing_commit(root, ref, base, tree)
+    existing = existing_commit(root, ref, base, tree) if inspect_branch else None
     # Pin input, Git destination and the actual reviewed output, never a moving HEAD.
-    token = digest([current["files"], data, decisions, feedback, remote_hash, key, warnings])
-    return {"token": token, "base": base, "branch": branch, "tree": tree, "remote": remote,
+    token = digest([inputs["fingerprint"], key, warnings])
+    return {"token": token, "base": base, "branch": branch, "tree": tree, "remote": inputs["remote"],
             "changes": sorted(selected), "files": paths, "hunks": sorted(selected_hunks),
             "warnings": warnings, "omitted": omitted, "python_files": python_files, "patch": patch,
             "existing": existing, "message": (git(root, "show", "-s", "--format=%B", existing).decode(
@@ -212,24 +234,42 @@ def plan(root, directory, base, ids):
 
 def test_selection(root, directory, base, args, command):
     # Do not hold review locks while user-supplied project code is running.
-    info = plan(root, directory, base, args.change)
+    info = plan(root, directory, base, args.change, stack=args.stack)
     if args.token != info["token"]:
         raise ReviewError("The reviewed selection changed. Start a fresh preview.")
-    entries = baseline(root, info["tree"])
-    if any(e.mode == b"160000" for e in entries.values()):
-        raise ReviewError("A temporary tree cannot reproduce submodule contents. Test a checkout separately.")
-    with TemporaryDirectory(prefix="changeinbox-check-") as tmp:
-        check, = run_validation(root, entries, Path(tmp), command, project_only=True)
+    stages = info.get("stages") or [info]
+    checks = []
+    deadline = monotonic() + 600
+    for step in stages:
+        entries = baseline(root, step["tree"])
+        if any(e.mode == b"160000" for e in entries.values()):
+            raise ReviewError("A temporary tree cannot reproduce submodule contents. Test a checkout separately.")
+        with TemporaryDirectory(prefix="patchhutch-check-") as tmp:
+            check, = run_validation(root, entries, Path(tmp), command, project_only=True,
+                                    timeout=max(0.01, deadline - monotonic()))
+        checks.append({"tree": step["tree"], "changes": step["changes"], **check})
+        if check["exit_code"]:
+            break
     report = report_path(directory, "case-test-" + stamp() + ".json")
     result = {"tree": info["tree"], "base": base, "changes": info["changes"], **check}
+    if "stages" in info:
+        result.update(stages=checks, skipped=[step["changes"] for step in stages[len(checks):]],
+                      output="\n\n".join(", ".join(step["changes"]) + "\n" + step["output"] for step in checks))
     write_json(report, result)
     check_current(root, directory, base, info)
     return {"ok": check["exit_code"] == 0, **result, "report": str(report),
             "error": f"Project test failed ({check['exit_code']}). See {report}" if check["exit_code"] else None}
 
 
+def commit_message(value):
+    message = value.strip()
+    if not message or len(message) > 4000 or "\x00" in message:
+        raise ReviewError("Enter a commit message of 1–4000 characters")
+    return message
+
+
 def run(root, directory, base, args):
-    info = plan(root, directory, base, args.change)
+    info = plan(root, directory, base, args.change, stack=args.stack)
     if args.command == "case-plan":
         return info
     if args.token != info["token"]:
@@ -239,14 +279,25 @@ def run(root, directory, base, args):
     ref = "refs/heads/" + info["branch"]
     oid = info["existing"]
     if args.command == "case-commit":
-        message = args.message.strip()
-        if not message or len(message) > 4000 or "\x00" in message:
-            raise ReviewError("Enter a commit message of 1–4000 characters")
-        if oid and info["message"] != message:
+        message = commit_message(args.message)
+        stages = info.get("stages") or [info]
+        prior_keys = {step["changes"][0] for step in stages[:-1]}
+        messages = {}
+        for value in args.step_message:
+            key, _, subject = value.partition("=")
+            if key not in prior_keys or key in messages:
+                raise ReviewError("Specify at most one message per intermediate commit, using its first case ID")
+            messages[key] = commit_message(subject)
+        if oid and (info["message"] != message or any(
+                step.get("message") != messages[step["changes"][0]]
+                for step in stages[:-1] if step["changes"][0] in messages)):
             raise ReviewError("A commit already exists for this selection. Retry with its original message.")
         if not oid:
-            oid = git(root, "commit-tree", info["tree"], "-p", base, "-F", "-",
-                      data=(message + "\n").encode("utf-8")).strip().decode()
+            oid = base
+            for index, step in enumerate(stages):
+                subject = message if index == len(stages) - 1 else messages.get(step["changes"][0], step["title"])
+                oid = git(root, "commit-tree", step["tree"], "-p", oid, "-F", "-",
+                          data=(subject + "\n").encode("utf-8")).strip().decode()
             check_current(root, directory, base, info)
             git(root, "update-ref", ref, oid, "0" * len(oid))
     else:
@@ -269,5 +320,5 @@ def run(root, directory, base, args):
 
 def check_current(root, directory, base, info):
     if (read_json(directory / "config.json").get("base_commit") != base
-            or plan(root, directory, base, info["changes"])["token"] != info["token"]):
+            or plan(root, directory, base, info["changes"], stack="stages" in info)["token"] != info["token"]):
         raise ReviewError("Review changed during publication. Refresh and retry.")

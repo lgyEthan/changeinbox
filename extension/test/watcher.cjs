@@ -101,5 +101,5 @@ async function run(dir) {
   assert.ok(!context.active_file && !context.selection?.selected_text);
   console.log("outside reviewed files",context.active_file,context.selection?.selected_text);
 }
-const dir = fs.mkdtempSync(path.join(os.tmpdir(),"changeinbox-watch-"));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(),"patchhutch-watch-"));
 run(dir).finally(()=>fs.rmSync(dir,{recursive:true,force:true}));

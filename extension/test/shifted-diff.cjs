@@ -54,7 +54,7 @@ exports.run = async () => {
   const response = path.join(data, "changes.json");
   fs.writeFileSync(response, JSON.stringify({schema_version: 2, changes: cards}));
   await command("import", vscode.Uri.file(response));
-  const api = await vscode.extensions.getExtension("change-review-tools.changeinbox").activate();
+  const api = await vscode.extensions.getExtension("change-review-tools.patchhutch").activate();
   await until(() => api.state().ready, "The review WebView did not start");
   await command("select", "C-001");
   const card = (id, line) => until(async () => {

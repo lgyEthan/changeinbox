@@ -28,7 +28,7 @@ def prepare(directory, current):
 Read the attached `review-input.json` and `changes.schema.json`. Use the attached SKILL.md. The same instructions are included below for single-document readers.
 
 Save one JSON document (`changes.json`) to `.change-review/ai/changes.json` (Return one JSON document). For executed checks, include the checkout-relative probe files and their original `.change-review/evidence/` records. Keep the same relative layout when returning artifacts from a different checkout.
-If you only have the supplied diff, return the cards and describe which checks still need a runnable checkout. The reviewer imports the JSON in ChangeInbox.
+If you only have the supplied diff, return the cards and describe which checks still need a runnable checkout. The reviewer imports the JSON in PatchHutch.
 
 """
     config = read_json(directory / "config.json", optional=True) or {}
@@ -260,13 +260,22 @@ def save_snapshot(directory, current):
         write_bundle(updates)
 
 
-def install_cards(directory, data, current, *, transitions=None, edit_log=None):
+def install_cards(directory, data, current, *, transitions=None, edit_log=None,
+                  regrouped_notes=None, reset_decisions=()):
     result = validation_report(data, current, collection=is_collection(directory), root=directory.parent)
     result["count"] = 0
     if result["ok"]:
         original = read_json(directory / "changes.json", optional=True) or {"changes": []}
         # Replacing a full card set must not erase or rewrite an earlier conversation.
         previous_answers = {c["id"]: c.get("feedback_answers", []) for c in original["changes"]}
+        if regrouped_notes is not None:
+            note_owners = {note["id"]: note["change_id"] for note in regrouped_notes}
+            moved_answers = {}
+            for key, answers in previous_answers.items():
+                for answer in answers:
+                    owner = note_owners.get(answer["note_id"], key)
+                    moved_answers.setdefault(owner, []).append(answer)
+            previous_answers = moved_answers
         for card in data["changes"]:
             previous = previous_answers.get(card["id"], [])
             if previous:
@@ -294,10 +303,22 @@ def install_cards(directory, data, current, *, transitions=None, edit_log=None):
                 updates[archive]["reviewer_edits"] = edit_log
             result["history"] = str(archive)
             feedback = updates[archive]["feedback"]
-            if feedback:
+            if regrouped_notes is not None and feedback is not None:
+                updates[directory / "feedback.json"] = {**feedback, "notes": regrouped_notes}
+            elif feedback:
                 updates[directory / "feedback.json"] = {**feedback, "notes": [
                     n for n in feedback["notes"] if n["change_id"] in remaining]}
         records = _preserve_decision_snapshots(directory, current, original, data)
+        if reset_decisions:
+            records = records or {"base_commit": current["base_commit"], "decisions": {}}
+            for identifier in reset_decisions:
+                prior = records["decisions"].get(identifier, {})
+                record = {"decision": "pending", "note": "", "bound_hunks": [], "review_required": True}
+                if "review_snapshot" in prior:
+                    record["review_snapshot"] = prior["review_snapshot"]
+                if prior.get("approved_hunks"):
+                    record["approved_hunks"] = prior["approved_hunks"]
+                records["decisions"][identifier] = record
         if records:
             for targets in (transitions or {}).values():
                 for target in targets:

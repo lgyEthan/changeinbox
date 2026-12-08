@@ -1,5 +1,6 @@
 import * as vscode from "vscode";
 import {CaseActions} from "./cases";
+import {captureReview, reviewDelta} from "./reviewDelta";
 import {createHash, randomBytes} from "node:crypto";
 import * as path from "node:path";
 import * as fs from "node:fs/promises";
@@ -62,7 +63,7 @@ const panelType = "changeReview.card";
 const baseScheme = "change-review-base";
 const sourceColumn = vscode.ViewColumn.One;
 const cardColumn = vscode.ViewColumn.Two;
-const mapActions = new Set(["ready", "toggleSync", "prepare", "import", "importFeedback", "exportFeedback", "exportHandoff", "copyHandoff", "copyAiPrompt", "copyEditPrompt", "map", "pin", "next", "previous", "nextPending", "approveQueue"]);
+const mapActions = new Set(["ready", "toggleSync", "prepare", "import", "importFeedback", "exportFeedback", "exportHandoff", "copyHandoff", "stageHandoff", "copyAiPrompt", "copyEditPrompt", "map", "pin", "next", "previous", "nextPending", "approveQueue"]);
 const states = ["pending", "approved", "revise", "hold", "rejected", "stale"] as const;
 const markerColor = (state: State) => new vscode.ThemeColor("changeReview." + state + ".overview");
 const themeIcons: Record<State, string> = {
@@ -118,7 +119,7 @@ class Review {
   private lastAutoImportHashes = new Map<string, string>();
   private reviewStates: ReviewStates = {states: {}, directStale: {}, staleCauses: {}, hunkStates: {}};
   private work = Promise.resolve();
-  private readonly output = vscode.window.createOutputChannel("ChangeInbox");
+  private readonly output = vscode.window.createOutputChannel("PatchHutch");
   private readonly lenses = new vscode.EventEmitter<void>();
   private readonly badges = new vscode.EventEmitter<vscode.Uri[]>();
   private readonly changeTree = new Trees<Item>(() => this.roots, (item) => item.items);
@@ -161,6 +162,7 @@ class Review {
     register("importFeedback", (file?: vscode.Uri) => this.importReview(file, true));
     register("exportHandoff", () => this.developmentHandoff(false));
     register("copyHandoff", () => this.developmentHandoff(true));
+    register("stageHandoff", () => this.stageHandoff());
     register("exportFeedback", () => this.exportFeedback());
     register("copyAiPrompt", () => this.copyAiPrompt(false));
     register("copyEditPrompt", () => this.copyAiPrompt(true));
@@ -188,6 +190,8 @@ class Review {
     register("refresh", async () => { await this.ensure(); await this.scan(); });
     register("caseCommit", () => this.caseAction(false));
     register("trackEdits", () => this.caseAction(true));
+    register("caseRegroup", () => this.regroupCase());
+    register("caseSeries", () => this.publishSeries());
     register("rebind", async () => {
       const repo = await this.ensure();
       const choice = await vscode.window.showWarningMessage(
@@ -308,7 +312,7 @@ class Review {
     this.work = next.then(() => undefined, (error: Error) => {
       this.output.appendLine(error.stack ?? String(error));
       if (this.ready) void this.panel?.webview.postMessage({type: "feedback", text: String(error.message)});
-      void vscode.window.showErrorMessage("ChangeInbox · " + String(error.message ?? error));
+      void vscode.window.showErrorMessage("PatchHutch · " + String(error.message ?? error));
     });
     return this.context.extensionMode === vscode.ExtensionMode.Test ? next : this.work;
   }
@@ -346,10 +350,10 @@ class Review {
   }
 
   private async attach(repo: Repository) {
-    if (!(await repo.initialized())) throw Error("Run ChangeInbox: Prepare AI Review to select a baseline.");
+    if (!(await repo.initialized())) throw Error("Run PatchHutch: Prepare AI Review to select a baseline.");
     await repo.load();
     this.repo = repo;
-    this.quickDiff = vscode.scm.createSourceControl("change-review-base", "ChangeInbox BASE", repo.root);
+    this.quickDiff = vscode.scm.createSourceControl("change-review-base", "PatchHutch BASE", repo.root);
     this.quickDiff.inputBox.visible = false;
     this.quickDiff.quickDiffProvider = {
       provideOriginalResource: (uri) => {
@@ -919,7 +923,7 @@ class Review {
         return;
       }
       this.output.appendLine("AI reply " + file + " · " + message);
-      void vscode.window.showWarningMessage("ChangeInbox · " + path.basename(path.dirname(file)) + " · " + message);
+      void vscode.window.showWarningMessage("PatchHutch · " + path.basename(path.dirname(file)) + " · " + message);
     }
   }
 
@@ -1060,7 +1064,7 @@ class Review {
     }
   }
 
-  private async developmentHandoff(copy: boolean) {
+  private async developmentHandoff(copy: boolean, terminal?: vscode.Terminal) {
     const repo = await this.ensure();
     const ko = repo.presentation.locale === "ko";
     if (vscode.workspace.textDocuments.some(doc => doc.isDirty && doc.uri.scheme === "file" &&
@@ -1072,7 +1076,17 @@ class Review {
     const prompt = (ko ? "검토 폴더 " : "Review checkout ") + JSON.stringify(repo.root.fsPath) + "\n" + result.prompt;
     const open = () => vscode.window.showTextDocument(vscode.Uri.file(result.summary),
       {viewColumn: sourceColumn, preview: false, preserveFocus: false});
-    if (copy) {
+    if (terminal) {
+      if (!/^round-[a-f0-9]{32}$/u.test(result.round_id) || terminal.exitStatus) {
+        throw Error(ko ? "인계할 AI 터미널을 다시 선택하세요." : "Select an active AI terminal again.");
+      }
+      const promptPath = JSON.stringify(path.join(repo.data, "handoff", result.round_id, "PROMPT.txt"))
+        .replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]/gu, c => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
+      const message = ko ? "기존 개발 대화에서 PatchHutch 인계 지침 " + promptPath + " 파일을 읽고 논의만 이어가 주세요."
+        : "In this existing development conversation, read the PatchHutch handoff instructions at " + promptPath + " and continue in discussion mode.";
+      terminal.show();
+      terminal.sendText(message, false);
+    } else if (copy) {
       await vscode.env.clipboard.writeText(prompt);
       if (this.context.extensionMode !== vscode.ExtensionMode.Test) {
         const label = ko ? "전체 검토 결과 열기" : "Open summary";
@@ -1085,6 +1099,24 @@ class Review {
       await open();
     }
     return {...result, prompt};
+  }
+
+  private async stageHandoff() {
+    const repo = await this.ensure();
+    const ko = repo.presentation.locale === "ko";
+    const terminals = vscode.window.terminals.filter(terminal => !terminal.exitStatus);
+    if (!terminals.length) {
+      void vscode.window.showInformationMessage(ko ? "AI가 실행 중인 터미널을 열거나 개발 채팅 인계문을 복사하세요."
+        : "Open the running AI terminal or copy the handoff for your development chat.");
+      return;
+    }
+    const pick = await vscode.window.showQuickPick(terminals.map((terminal, i) =>
+      ({terminal, label: (i + 1) + " · " + terminal.name})), {
+      title: ko ? "기존 AI 대화가 열려 있는 터미널 선택" : "Select the terminal already running your AI conversation",
+      placeHolder: ko ? "인계문을 입력만 합니다. 터미널에서 확인하고 Enter를 누르세요."
+        : "The prompt is staged for review. Press Enter yourself in the AI client.",
+    });
+    if (pick) await this.developmentHandoff(false, pick.terminal);
   }
 
   private async copyAiPrompt(edit: boolean) {
@@ -1113,9 +1145,9 @@ class Review {
     const sync = automatic
       ? "VS Code owns import. Write feedback-reply.json atomically beside the request. Do not run import."
       : "Save feedback-reply.json beside the request for manual import.";
-    const prompt = [mode, "ChangeInbox · " + (this.map ? "" : this.active ?? ""),
+    const prompt = [mode, "PatchHutch · " + (this.map ? "" : this.active ?? ""),
       packet.request, "Read adjacent SKILL.md and review-feedback.json. Use only this packet for reviewer scope. " +
-      "Its live-context.json excerpt is optional context. Include request_id. Preview with python -m change_review validate-reply <draft> --json. " + sync].join("\n");
+      "Its live-context.json excerpt is optional context. Include request_id. Preview with python -m patchhutch validate-reply <draft> --json. " + sync].join("\n");
     await vscode.env.clipboard.writeText(prompt);
     await this.markRequested(repo, packet.data);
     if (this.context.extensionMode !== vscode.ExtensionMode.Test) {
@@ -1269,7 +1301,7 @@ class Review {
       if (!this.panel.visible) this.panel.reveal(undefined, true);
       return;
     }
-    this.install(vscode.window.createWebviewPanel(panelType, "ChangeInbox", {viewColumn: cardColumn, preserveFocus: true}, this.webviewOptions()));
+    this.install(vscode.window.createWebviewPanel(panelType, "PatchHutch", {viewColumn: cardColumn, preserveFocus: true}, this.webviewOptions()));
   }
   private webviewOptions() {
     return {enableScripts: true, enableCommandUris: false, localResourceRoots: [vscode.Uri.joinPath(this.context.extensionUri, "dist")]};
@@ -1283,7 +1315,7 @@ class Review {
     const nonce = randomBytes(24).toString("hex");
     panel.webview.html = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}' ${panel.webview.cspSource}; img-src data:; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'">
-<meta name="viewport" content="width=device-width,initial-scale=1"><link nonce="${nonce}" rel="stylesheet" href="${css}"><title>ChangeInbox</title></head>
+<meta name="viewport" content="width=device-width,initial-scale=1"><link nonce="${nonce}" rel="stylesheet" href="${css}"><title>PatchHutch</title></head>
 <body data-test="${this.context.extensionMode === vscode.ExtensionMode.Test}"><div class="panel-layout"><nav class="panel-toolbar" aria-label="Review commands">
 <button type="button" data-action="map">All changes</button>
 <button type="button" id="compare-file" hidden>Compare file</button>
@@ -1298,6 +1330,7 @@ class Review {
 <button type="button" data-action="copyAiPrompt" id="copy-ai-prompt">Copy explanation request</button>
 <button type="button" data-action="copyEditPrompt" id="copy-edit-prompt">Copy code edit request</button>
 <button type="button" data-action="exportHandoff" id="export-handoff">Export complete review</button>
+<button type="button" data-action="stageHandoff" id="stage-handoff">Stage handoff in AI terminal</button>
 <button type="button" data-action="exportFeedback" id="export-feedback">Export AI feedback</button>
 <button type="button" data-action="importFeedback" id="import-feedback">Import AI reply</button>
 </div></details></nav>
@@ -1425,7 +1458,7 @@ class Review {
       image?.sha256 ? repo.media[image.sha256] : null) : undefined;
     void panel.webview.postMessage({type: "show", change: view, hunks: current, decision: decision ?? null,
       stale: this.state(change.id) === "stale", progress: {...this.counts(),
-        tracking: repo.needsTracking(),
+        tracking: repo.needsTracking(), canRegroup: true,
         relations: {
           ...model.approvalRelations(change, this.order, this.state),
           ...model.readingRelations(change, this.order, this.state),
@@ -1437,6 +1470,8 @@ class Review {
         focusHunk, sourceHunk: this.sourceHunk, sourceLine: this.sourceLine, showDiff: this.showsDiff(),
         index: this.order.indexOf(change) + 1,
         images, automatic: this.automatic(), evidence: repo.evidence[change.id] ?? [], presentation: repo.presentation,
+        reviewDelta: reviewDelta(change, current, repo.evidence[change.id] ?? [], decision,
+          new Map(change.hunks.map(id => [id, repo.matches.get(id)?.part.id ?? id]))),
         staleComparisons: {[change.id]: old}, needsRebind: current.length !== change.hunks.length || current.some((p) => !change.hunks.includes(p.id))}});
     this.scheduleLiveContext();
   }
@@ -1452,6 +1487,41 @@ class Review {
             ? "커밋할 승인 케이스 선택" : "Choose an approved case"}))?.label;
       }
       if (id) await this.caseActions.publish(repo, id, key => this.state(key) === "approved");
+    } finally {
+      await this.scan();
+    }
+  }
+
+  private async regroupCase(id = this.map ? undefined : this.active) {
+    const repo = await this.ensure();
+    await this.scan();
+    try {
+      const movedTo = await this.caseActions.regroup(repo, id);
+      if (movedTo) {
+        await this.scan();
+        if (this.change(movedTo)) await this.select(movedTo);
+      }
+    } finally {
+      await this.scan();
+    }
+  }
+
+  private async publishSeries() {
+    const repo = await this.ensure();
+    await this.scan();
+    const ko = repo.presentation.locale === "ko";
+    const choices = this.order.filter(change => this.state(change.id) === "approved").map(change => ({
+      label: change.id, description: change.title, picked: !this.map && change.id === this.active,
+    }));
+    if (!choices.length) {
+      void vscode.window.showInformationMessage(ko ? "승인된 케이스가 없습니다." : "No approved cases.");
+      return;
+    }
+    const picked = await vscode.window.showQuickPick(choices, {canPickMany: true, matchOnDescription: true,
+      title: ko ? "커밋할 승인 케이스 선택" : "Select approved cases for ordered commits"});
+    if (!picked?.length) return;
+    try {
+      await this.caseActions.publish(repo, picked[0].label, key => this.state(key) === "approved", picked.map(item => item.label));
     } finally {
       await this.scan();
     }
@@ -1475,6 +1545,7 @@ class Review {
       else if (msg.type === "import") await this.importReview();
       else if (msg.type === "importFeedback") await this.importReview(undefined, true);
       else if (msg.type === "exportHandoff" || msg.type === "copyHandoff") await this.developmentHandoff(msg.type === "copyHandoff");
+      else if (msg.type === "stageHandoff") await this.stageHandoff();
       else if (msg.type === "exportFeedback") await this.exportFeedback();
       else if (msg.type === "copyAiPrompt" || msg.type === "copyEditPrompt") await this.copyAiPrompt(msg.type === "copyEditPrompt");
       else if (msg.type === "approveQueue" && this.map) await this.approveQueue();
@@ -1491,6 +1562,7 @@ class Review {
     if ((msg.type === "caseCommit" || msg.type === "trackEdits") && msg.id === this.active && !this.map) {
       return this.caseAction(msg.type === "trackEdits", msg.id);
     }
+    if (msg.type === "caseRegroup" && msg.id === this.active && !this.map) return this.regroupCase(msg.id);
     if (msg.type === "decide" && msg.id === this.active && !this.map) await this.decide(msg);
     if (msg.type === "decideHunk" && msg.id === this.active && !this.map) await this.decideHunk(msg);
     if (msg.type === "openRelated" && !this.map) {
@@ -1549,10 +1621,10 @@ class Review {
       const change = this.change(this.active);
       const archive = change?.unverified.some((item, index) => item.cmd &&
         /^python(?:3(?:\.\d+)?)?\s/u.test(item.cmd) &&
-        msg.cmd === `python -m change_review probe ${change.id} unverified ${index + 1}`);
+        msg.cmd === `python -m patchhutch probe ${change.id} unverified ${index + 1}`);
       if (change && (archive || [...change.unverified, ...change.checks].some((item) => item.cmd === msg.cmd))) {
         if (change.checks.some((item) => item.cmd === msg.cmd)) {
-          const terminal = vscode.window.createTerminal({name: "ChangeInbox check", cwd: this.repo?.root});
+          const terminal = vscode.window.createTerminal({name: "PatchHutch check", cwd: this.repo?.root});
           terminal.show();
           terminal.sendText(msg.cmd, false);
         } else {
@@ -1628,6 +1700,11 @@ class Review {
       record.approved_hunks = current;
       record.approval_contract = model.approvalContract(c, this.order);
       record.dependency_hunks = dependencyHunks ?? {};
+      record.review_snapshot = captureReview(c, current, repo.evidence[c.id] ?? [], record.decided_at);
+    } else {
+      const previous = expected.decisions[c.id];
+      if (previous?.review_snapshot) record.review_snapshot = previous.review_snapshot;
+      if (previous?.approved_hunks) record.approved_hunks = previous.approved_hunks;
     }
     await repo.persist({[c.id]: record}, expected);
     this.update();
@@ -1652,6 +1729,8 @@ class Review {
       {type: "decideHunk", id: c.id, hunkId: msg.hunkId, decision: msg.decision, note: msg.note ?? ""},
       c, current, expected.decisions[c.id] ?? null, {dependencyHunks},
     );
+    const previous = expected.decisions[c.id];
+    if (previous?.review_snapshot) record.review_snapshot = previous.review_snapshot;
     if (msg.decision === "approved") {
       record.approval_contract ??= model.approvalContract(c, this.order);
       if (this.staleCauses(c.id).length) record.review_required = true;
@@ -1714,6 +1793,7 @@ class Review {
       updates[c.id] = {
         ...model.makeDecision(msg, c, current, {stale: false, previous: repo.decisions.decisions[c.id] ?? null, dependencyHunks}),
         approved_hunks: current, approval_contract: model.approvalContract(c, this.order), dependency_hunks: dependencyHunks,
+        review_snapshot: captureReview(c, current, repo.evidence[c.id] ?? []),
       };
     }
     await repo.persist(updates, repo.decisions);

@@ -5,9 +5,12 @@ import type {Repository} from "./repository";
 
 type Edit = {id: string; path: string; line: number; diff: string; kind: string; owners?: string[]};
 type Tracking = {token: string; edits: Edit[]; unassigned: Edit[]; removed: Edit[]};
-type Warning = {kind: string; source: string; target?: string; title?: string; state?: string; reason: string};
+type Regroup = {token: string; source: string; target: string; title: string; retired: boolean; review_again: string[];
+  moved_notes: number; hunks: Edit[]; dependencies: {id: string; requires: string[]; conflicts: string[]; release_unit?: string}[]};
+type Warning = {kind: string; source: string; target?: string; title?: string; state?: string; reason: string; stage?: number};
+type Stage = {changes: string[]; title: string; tree: string; patch: string; message?: string};
 type Plan = {token: string; base: string; branch: string; remote: string | null; existing?: string;
-  message?: string; omitted: {path: string; line: number; owners: string[]; id: string}[]; files: string[]; hunks: string[]; python_files: string[]; patch: string; warnings: Warning[]};
+  message?: string; omitted: {path: string; line: number; owners: string[]; id: string}[]; files: string[]; hunks: string[]; python_files: string[]; patch: string; warnings: Warning[]; stages?: Stage[]};
 type Result = {commit: string; pushed: boolean; branch: string};
 type Translate = (en: string, ko: string) => string;
 
@@ -41,7 +44,8 @@ function warningText(w: Warning, t: Translate) {
     rejected: "반려", revise: "수정 요청", approved: "승인"};
   const target = w.target ? " " + w.target + " " + plain(w.title ?? "") +
     " (" + t(w.state!, states[w.state!] ?? w.state!) + ")" : "";
-  return plain(w.source) + " · " + kinds[w.kind] + target + (w.reason ? " — " + plain(w.reason) : "");
+  const stage = w.stage ? t("Commit ", "커밋 ") + w.stage + " · " : "";
+  return stage + plain(w.source) + " · " + kinds[w.kind] + target + (w.reason ? " — " + plain(w.reason) : "");
 }
 
 /** Webview messages select a workflow only. Native UI owns all Git inputs and consent. */
@@ -49,13 +53,13 @@ export class CaseActions {
   private readonly previews = new Map<string, string>();
 
   constructor(context: vscode.ExtensionContext) {
-    context.subscriptions.push(vscode.workspace.registerTextDocumentContentProvider("changeinbox-preview", {
+    context.subscriptions.push(vscode.workspace.registerTextDocumentContentProvider("patchhutch-preview", {
       provideTextDocumentContent: uri => this.previews.get(uri.toString()) ?? "",
     }), vscode.workspace.onDidCloseTextDocument(d => this.previews.delete(d.uri.toString())));
   }
 
   private async preview(name: string, content: string) {
-    const uri = vscode.Uri.from({scheme: "changeinbox-preview", path: "/" + randomUUID() + "/" + name + ".diff"});
+    const uri = vscode.Uri.from({scheme: "patchhutch-preview", path: "/" + randomUUID() + "/" + name + ".diff"});
     this.previews.set(uri.toString(), content);
     const doc = await vscode.workspace.openTextDocument(uri);
     await vscode.window.showTextDocument(doc, {viewColumn: vscode.ViewColumn.One, preview: true});
@@ -119,7 +123,59 @@ export class CaseActions {
     void vscode.window.showInformationMessage(t("Saved edits linked. Review the updated cases.", "편집한 구간을 연결했습니다. 변경된 케이스를 다시 검토하세요."));
   }
 
-  async publish(repo: Repository, id: string, approved: (key: string) => boolean) {
+  async regroup(repo: Repository, id?: string) {
+    const t = language(repo);
+    ensureSaved(repo);
+    if (repo.needsTracking()) throw Error(t("Link saved edits before moving code between cases.", "편집 구간을 연결한 뒤 케이스를 다시 묶으세요."));
+    const cases = repo.authored.changes;
+    if (!id) id = (await vscode.window.showQuickPick(cases.map(c => ({label: c.id, description: plain(c.title)})),
+      {title: t("Choose the case to reorganize", "다시 묶을 케이스 선택")}))?.label;
+    const source = cases.find(c => c.id === id);
+    if (!source) return;
+    const parts = new Map(repo.forChange(source).map(hunk => [hunk.id, hunk]));
+    const steps = source.walkthrough.flatMap((step, i) => {
+      const hunk = parts.get(step.hunk);
+      if (!hunk) return [];
+      return [{id: step.hunk, label: (i + 1) + " · " + plain(hunk.path) + " L" + Math.max(1, hunk.new_start),
+        description: plain(step.role)}];
+    });
+    const chosen = await vscode.window.showQuickPick(steps, {canPickMany: true, matchOnDescription: true,
+      title: t("Select the code steps to move", "옮길 코드 구간 선택"), placeHolder: source.id + " · " + plain(source.title)});
+    if (!chosen?.length) return;
+    const destination = await vscode.window.showQuickPick([
+      {label: t("New case…", "새 케이스…"), id: ""},
+      ...cases.filter(c => c.id !== id).map(c => ({label: c.id, description: plain(c.title), id: c.id})),
+    ], {title: t("Move the selected steps to", "선택한 구간을 옮길 곳"), matchOnDescription: true});
+    if (!destination) return;
+    const args = ["--change", source.id, ...chosen.flatMap(step => ["--hunk", step.id])];
+    if (destination.id) args.push("--target", destination.id);
+    else {
+      const title = await vscode.window.showInputBox({title: t("New case title", "새 케이스 제목"),
+        validateInput: value => value.trim() && [...value.trim()].length <= 60 ? undefined :
+          t("Enter a title up to 60 characters.", "60자 이내 제목을 입력하세요.")});
+      if (!title?.trim()) return;
+      args.push("--title=" + title.trim());
+    }
+    const plan = await repo.caseCommand<Regroup>("regroup", args);
+    const detail = [plan.source + " → " + plan.target + " · " + plain(plan.title),
+      t("Review again ", "재검토 ") + plan.review_again.join(", "),
+      t("Notes moved ", "함께 이동하는 메모 ") + plan.moved_notes,
+      ...(plan.retired ? [t("Source case archived ", "원래 케이스를 이력에 보관 ") + plan.source] : []),
+      ...plan.dependencies.map(row => row.id + " · " + [
+        ...(row.requires?.length ? [t("Requires ", "필수 ") + row.requires.join(", ")] : []),
+        ...(row.conflicts?.length ? [t("Conflicts ", "충돌 ") + row.conflicts.join(", ")] : []),
+        ...(row.release_unit ? [t("Release unit ", "릴리스 단위 ") + plain(row.release_unit)] : []),
+      ].join(" · ")),
+    ].join("\n");
+    await this.preview("Regroup-" + source.id, detail + "\n\n" +
+      plan.hunks.map(h => plain(h.path) + " L" + h.line + "\n" + h.diff).join("\n\n"));
+    const confirm = t("Move and review again", "옮기고 다시 검토");
+    if (await this.choose(t, t("Review the new case scope", "새 케이스 범위 확인"), detail, confirm) !== confirm) return;
+    ensureSaved(repo);
+    return (await repo.caseCommand<Regroup>("regroup", [...args, "--token", plan.token])).target;
+  }
+
+  async publish(repo: Repository, id: string, approved: (key: string) => boolean, series?: string[]) {
     const t = language(repo);
     ensureSaved(repo);
     if (repo.needsTracking()) {
@@ -128,17 +184,21 @@ export class CaseActions {
     }
     const current = repo.authored.changes.find(c => c.id === id);
     if (!current || !approved(id)) throw Error(t("Approve this case first.", "이 케이스를 먼저 승인하세요."));
-    const owners = new Set([id]);
+    const owners = new Set(series ?? [id]);
     // A collection may intentionally link multiple cards to a single block.
     // Include the transitive set only after explicit consent.
-    for (const key of owners) {
-      const hunks = new Set(repo.authored.changes.find(c => c.id === key)!.hunks);
-      for (const candidate of repo.authored.changes) {
-        if (candidate.hunks.some(h => hunks.has(h))) owners.add(candidate.id);
+    const sharedOwners = (keys: Set<string>) => {
+      for (const key of keys) {
+        const hunks = new Set(repo.authored.changes.find(c => c.id === key)!.hunks);
+        for (const candidate of repo.authored.changes) {
+          if (candidate.hunks.some(h => hunks.has(h))) keys.add(candidate.id);
+        }
       }
-    }
+      return keys;
+    };
+    sharedOwners(owners);
     const ids = [...owners];
-    if (ids.length > 1) {
+    if (ids.length > (series?.length ?? 1)) {
       const waiting = ids.filter(key => !approved(key));
       if (waiting.length) throw Error(t("Shared code needs approval from ", "공유 구간에 추가 승인이 필요합니다 · ") + waiting.join(", "));
       const include = t("Include shared owners", "공유 케이스 함께 포함");
@@ -149,8 +209,13 @@ export class CaseActions {
     for (;;) {
       args = ids.flatMap(key => ["--change", key]);
       plan = await repo.caseCommand<Plan>("plan", args);
-      const others = [...new Set(plan.warnings.filter(w => w.kind === "requires" || w.kind === "peers" || w.kind === "import" || w.kind === "symbol")
-        .flatMap(w => w.target && approved(w.target) ? [w.target] : []))];
+      const candidates = plan.warnings.filter(w => w.kind === "requires" || w.kind === "peers" || w.kind === "import" || w.kind === "symbol")
+        .flatMap(w => {
+          if (!w.target || !approved(w.target)) return [];
+          const linked = [...sharedOwners(new Set([w.target]))];
+          return linked.every(approved) ? linked : [];
+        });
+      const others = [...new Set(candidates)].filter(key => !ids.includes(key));
       if (!others.length) break;
       const add = t("Include approved dependencies", "승인한 의존 케이스 포함");
       const keep = t("Keep selection", "선택한 케이스만 유지");
@@ -160,11 +225,26 @@ export class CaseActions {
       if (answer === keep) break;
       ids.push(...others);
     }
+    if (series) {
+      args.push("--stack");
+      plan = await repo.caseCommand<Plan>("plan", args);
+    } else if (ids.length > 1) {
+      const together = t("One commit", "커밋 하나로");
+      const series = t("Separate commits in dependency order", "의존 관계 순서대로 커밋 분리");
+      const layout = await this.choose(t, t("Choose the commit layout", "커밋 구성 선택"), ids.join(", "), together, series);
+      if (!layout) return;
+      if (layout === series) {
+        args.push("--stack");
+        plan = await repo.caseCommand<Plan>("plan", args);
+      }
+    }
+    const stageLines = plan.stages?.map((step, i) => (i + 1) + " · " + plain(step.message || step.title)) ?? [];
+    const diff = plan.stages ? plan.stages.map((step, i) => stageLines[i] + "\n\n" + step.patch).join("\n\n") : plan.patch;
     const issues = plan.warnings.map(w => warningText(w, t));
     const detail = [ids.join(", ") + " · " + plan.hunks.length + t(" steps", "개 구간") +
       (plan.remote ? " · origin → " + plain(plan.remote) : ""),
       "BASE " + plan.base, ...(!plan.remote ? [t("No supported origin. Only a local commit is available.", "지원되는 origin이 없어 로컬 커밋만 가능합니다.")] : []),
-      "→ " + plan.branch, ...plan.files.map(plain),
+      "→ " + plan.branch, ...stageLines, ...plan.files.map(plain),
       ...plan.omitted.map(e => t("Excluded", "제외") + " · " + plain(e.path) + " L" + e.line +
         " · " + (e.owners.join(", ") || e.id)),
       t("A push also sends any BASE history absent from the destination.",
@@ -173,10 +253,24 @@ export class CaseActions {
         "기준 커밋에서 별도 브랜치를 만듭니다. 현재 브랜치와 스테이징은 그대로 둡니다."),
       t("Python syntax checked", "Python 구문 검사") + " " + plan.python_files.length + " · " +
         t("Project tests not run", "프로젝트 테스트 미실행"), ...issues].join("\n");
-    await this.preview(ids.join("-"), detail + "\n\n" + plan.patch);
+    await this.preview(ids.join("-"), detail + "\n\n" + diff);
+    const messages: string[] = [];
+    if (!plan.existing) {
+      for (const [i, step] of (plan.stages ?? []).slice(0, -1).entries()) {
+        const subject = await vscode.window.showInputBox({
+          title: t("Commit message · ", "커밋 메시지 · ") + (i + 1) + " · " + step.changes.join(", "),
+          value: step.title,
+          validateInput: v => v.trim() && v.length <= 4000 ? undefined :
+            t("Enter a message (1–4000 characters).", "1~4000자로 입력하세요."),
+        });
+        if (!subject?.trim()) return;
+        messages.push("--step-message=" + step.changes[0] + "=" + subject);
+      }
+    }
     const message = plan.existing ? plan.message : await vscode.window.showInputBox({
-      title: t("Review the isolated diff and write your commit message", "선택한 코드 차이를 검토하고 커밋 메시지를 작성하세요"),
-      value: ids.join(", ") + " · " + plain(current.title),
+      title: plan.stages && plan.stages.length > 1 ? t("Write the final commit message", "마지막 커밋 메시지를 작성하세요") :
+        t("Review the isolated diff and write your commit message", "선택한 코드 차이를 검토하고 커밋 메시지를 작성하세요"),
+      value: plan.stages?.at(-1)?.title ?? ids.join(", ") + " · " + plain(current.title),
       prompt: t("Esc cancels without creating a branch.", "Esc로 취소하면 브랜치를 만들지 않습니다."),
       validateInput: v => v.trim() && v.length <= 4000 ? undefined : t("Enter a message (1–4000 characters).", "1~4000자로 입력하세요."),
     });
@@ -193,7 +287,7 @@ export class CaseActions {
       if (await this.choose(t, t("This selection may fail on its own", "선택한 케이스만 반영하면 문제가 생길 수 있습니다"),
         issues.join("\n"), proceed) !== proceed) return;
     }
-    const test = t("Test isolated code…", "선택한 코드만 테스트…");
+    const test = plan.stages ? t("Test every commit…", "커밋마다 테스트…") : t("Test isolated code…", "선택한 코드만 테스트…");
     let choice = await this.choose(t, plain(message), detail, test, ...actions);
     if (choice === test) {
       const command = await vscode.window.showInputBox({
@@ -215,14 +309,14 @@ export class CaseActions {
           [...args, "--token", plan.token, "--test-command=" + command]));
       const tested = detail.replace(t("Project tests not run", "프로젝트 테스트 미실행"),
         t("Project test passed", "프로젝트 테스트 통과") + " · " + command);
-      await this.preview(ids.join("-"), tested + "\n" + check.report + "\n\n" + plan.patch +
+      await this.preview(ids.join("-"), tested + "\n" + check.report + "\n\n" + diff +
         "\n\n" + t("Test output", "테스트 출력") + "\n" + check.output);
       choice = await this.choose(t, t("Test passed · ", "테스트 통과 · ") + plain(message), tested, ...actions);
     }
     if (!choice) return;
     ensureSaved(repo);
     const consent = [...args, "--token", plan.token, ...(issues.length ? ["--accept-risk"] : [])];
-    const oid = plan.existing ?? (await repo.caseCommand<Result>("commit", [...consent, "--message=" + message])).commit;
+    const oid = plan.existing ?? (await repo.caseCommand<Result>("commit", [...consent, ...messages, "--message=" + message])).commit;
     if (choice === push) {
       try {
         ensureSaved(repo);

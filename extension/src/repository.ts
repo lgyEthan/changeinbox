@@ -47,6 +47,8 @@ export interface HunkDecision {
   approved_hunk?: Part;
 }
 export interface Decision {
+  review_snapshot?: import("./reviewDelta").ReviewSnapshot;
+  decided_at?: string;
   approval_contract?: {requires: string[]; peers: string[]; conflicts: string[]};
   review_required?: boolean;
   decision: string; note: string; bound_hunks: {id: string; content_sha256: string}[];
@@ -188,7 +190,7 @@ export class Repository {
     const git = vscode.workspace.getConfiguration("changeReview", this.root).get("git", "git");
     const env = {...environment(), PYTHONPATH: this.pythonRoot, PYTHONNOUSERSITE: "1", PYTHONDONTWRITEBYTECODE: "1", CHANGE_REVIEW_GIT: git};
     try {
-      return (await execute(exe, ["-P", "-m", "change_review", ...args], {
+      return (await execute(exe, ["-P", "-m", "patchhutch", ...args], {
         cwd: this.root.fsPath, env, timeout, maxBuffer: 128 * 1024 * 1024,
       })).stdout;
     } catch (error) {
@@ -196,7 +198,7 @@ export class Repository {
       // -P was added in Python 3.11. The equivalent -c entry explicitly
       // removes the working directory from sys.path on Python 3.9/3.10.
       if (!/Unknown option: -P/u.test(failure.stderr ?? "")) throw error;
-      return (await execute(exe, ["-c", "import runpy, sys; sys.path.pop(0); runpy.run_module('change_review',run_name='__main__')", ...args],
+      return (await execute(exe, ["-c", "import runpy, sys; sys.path.pop(0); runpy.run_module('patchhutch',run_name='__main__')", ...args],
         {cwd: this.root.fsPath, env, timeout, maxBuffer: 128 * 1024 * 1024})).stdout;
     }
   }
@@ -236,7 +238,7 @@ export class Repository {
     }
   }
 
-  async caseCommand<T>(action: "plan" | "test" | "track" | "commit" | "push", args: string[]) {
+  async caseCommand<T>(action: "plan" | "test" | "track" | "regroup" | "commit" | "push", args: string[]) {
     await this.safeDirectory();
     return this.handoff<T>(["case-" + action, ...args]);
   }
@@ -281,7 +283,7 @@ export class Repository {
   async load(filename?: string) {
     await this.safeDirectory();
     const config = await read<{base_commit: string; presentation?: {label?: string; locale?: string}; review_collection?: boolean}>(path.join(this.data, "config.json"));
-    if (!config || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u.test(config.base_commit)) throw Error("Run change_review init --base <commit> first.");
+    if (!config || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u.test(config.base_commit)) throw Error("Run python -m patchhutch init --base <commit> first.");
     if (this.base !== config.base_commit) {
       this.previous.clear();
       this.current = undefined;

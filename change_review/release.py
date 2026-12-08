@@ -152,7 +152,7 @@ def select_entries(root, base, head, current, approved):
                         for h in f["hunks"] if h["id"] in approved]
             raise ReviewError(f"{', '.join(involved)} {path!r}: selected paths contain both a file and its directory")
     if any(p.split("/")[-1] == ".gitattributes" for p in paths):
-        with TemporaryDirectory(prefix="changeinbox-attributes-") as tmp:
+        with TemporaryDirectory(prefix="patchhutch-attributes-") as tmp:
             check_filters(root, paths, make_tree(root, Path(tmp), entries))
     return entries, expected
 
@@ -193,7 +193,7 @@ def remote_note(root, base, current, scratch):
         return ["Remote comparison failed. Candidate creation continued."], []
 
 
-def run_validation(root, entries, scratch, test_args, *, project_only=False):
+def run_validation(root, entries, scratch, test_args, *, project_only=False, timeout=600):
     work = scratch / "candidate"
     work.mkdir()
     # Use the candidate blobs directly. Git checkout filters and hooks are
@@ -229,7 +229,7 @@ def run_validation(root, entries, scratch, test_args, *, project_only=False):
     for args in commands:
         try:
             result = subprocess.run(args, cwd=work, env=env, stdin=subprocess.DEVNULL, capture_output=True,
-                                    text=True, encoding="utf-8", errors="replace", timeout=600, check=False)
+                                    text=True, encoding="utf-8", errors="replace", timeout=timeout, check=False)
             code, output = result.returncode, result.stdout + result.stderr
         except (OSError, subprocess.TimeoutExpired) as exc:
             code, output = 1, str(exc)
@@ -278,7 +278,7 @@ def apply(root, directory, base, parse_command):
         checks = run_validation(root, selected, scratch, test_args) if rejected else []
         failed = any(r["exit_code"] for r in checks)
         path = report_path(directory, "apply-" + branch.removeprefix("release-candidate-") + ".md")
-        lines = ["# ChangeInbox Release candidate", "", f"- BASE `{base}`", f"- Review HEAD `{head}`", f"- Candidate tree `{tree}`",
+        lines = ["# PatchHutch Release candidate", "", f"- BASE `{base}`", f"- Review HEAD `{head}`", f"- Candidate tree `{tree}`",
                  "", "## Approve", *(f"- {c['id']} {c['title']}" for c in data["changes"] if c["id"] in approved),
                  "", "## Rejected changes and dependencies"]
         for c in data["changes"]:
@@ -314,7 +314,7 @@ def apply(root, directory, base, parse_command):
             raise ReviewError("Review configuration changed during apply")
         check_release(data, current, decisions, index_evidence(directory, base))
         sha = git(root, "commit-tree", tree, "--no-gpg-sign", "-p", base,
-                  "-m", f"Approved ChangeInbox changes ({len(approved)})").strip().decode()
+                  "-m", f"Approved PatchHutch changes ({len(approved)})").strip().decode()
         lines.extend(["", f"- Local candidate `{branch}` · `{sha}`", "", "## Manual commands", "",
                       "```sh", *manual, "```"])
         write_text(path, "\n".join(lines) + "\n")
@@ -331,7 +331,7 @@ def export_revise(directory, base, current):
     data = annotations(directory)
     decisions = parse_decisions(read_json(directory / "decisions.json", optional=True), base)
     locations = {h["id"]: (f["path"], h["new_start"], h["old_start"]) for f in current["files"] for h in f["hunks"]}
-    lines = ["# ChangeInbox Request revision", ""]
+    lines = ["# PatchHutch Request revision", ""]
     count = 0
     previous = None
     for change in data["changes"]:

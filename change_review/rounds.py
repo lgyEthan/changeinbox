@@ -55,6 +55,7 @@ def compact(record):
 def conversation(cards, notes, live):
     answers = {(c["id"], a["note_id"]): a["answer"]
                for c in cards for a in c.get("feedback_answers", [])}
+    ownership = {c["id"]: set(c["hunks"]) for c in cards}
     rows = []
     for note in notes:
         row = {k: note[k] for k in ("id", "change_id", "parent_id", "kind", "path", "line",
@@ -63,7 +64,7 @@ def conversation(cards, notes, live):
         match = live.get(note["hunk_id"])
         side = note.get("side", "old" if match and match[0].get("new_mode") == "000000" else "new")
         line = None
-        if match:
+        if match and note["hunk_id"] in ownership.get(note["change_id"], ()):
             entry, h = match
             path = (entry.get("old_path") or entry["path"]) if side == "old" else entry["path"]
             candidate = h[side + "_start"] + note["offset"] if "offset" in note else note["line"]
@@ -169,6 +170,17 @@ def delta(old, state):
     def source(row):
         return {s["id"]: (s["location"], s["linked"]) for s in row["steps"]}
 
+    def owners(cards):
+        result = {}
+        for key, card in cards.items():
+            for step in card["steps"]:
+                result.setdefault(step["id"], []).append(key)
+        return {hunk: sorted(keys) for hunk, keys in result.items()}
+
+    prior_owners, current_owners = owners(before), owners(after)
+    moved = [{"id": hid, "from": prior_owners[hid], "to": current_owners[hid]}
+             for hid in sorted(prior_owners.keys() & current_owners.keys())
+             if prior_owners[hid] != current_owners[hid]]
     for key in sorted(before.keys() & after.keys()):
         a, b = before[key], after[key]
         edits = ["source"] if source(a) != source(b) else []
@@ -185,6 +197,7 @@ def delta(old, state):
                                                     if a["hunk_states"].get(h) != b["hunk_states"].get(h))})
     return {"previous": old["round_id"], "added": sorted(after.keys() - before.keys()),
             "removed": sorted(before.keys() - after.keys()), "updated": updates,
+            "reassigned_steps": moved,
             "unclassified_changed": old["unclassified"] != state["unclassified"],
             "source_changed": old["source_sha256"] != state["source_sha256"]}
 

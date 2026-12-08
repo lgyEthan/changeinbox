@@ -1,9 +1,10 @@
 {
-  "name": "changeinbox",
-  "displayName": "ChangeInbox",
+  "name": "patchhutch",
+  "displayName": "PatchHutch",
   "publisher": "change-review-tools",
-  "description": "Read why your AI changed the code and approve each change in VS Code.",
-  "version": "0.4.1",
+  "description": "Get a change report from your AI coding agent and push only the changes you approve.",
+  "icon": "icons/patchhutch.png",
+  "version": "0.5.0",
   "license": "MIT",
   "engines": {
     "vscode": "^1.100.0"
@@ -86,7 +87,10 @@
       {"command": "changeReview.copyEditPrompt", "title": "%copyEditPrompt%"},
       {"command": "changeReview.caseCommit", "title": "%caseCommit%"},
       {"command": "changeReview.trackEdits", "title": "%trackEdits%"},
+      {"command": "changeReview.caseRegroup", "title": "%caseRegroup%"},
+      {"command": "changeReview.caseSeries", "title": "%caseSeries%"},
       {"command": "changeReview.copyHandoff", "title": "%copyHandoff%"},
+      {"command": "changeReview.stageHandoff", "title": "%stageHandoff%"},
       {"command": "changeReview.exportHandoff", "title": "%exportHandoff%"},
       {"command": "changeReview.exportFeedback", "title": "%exportFeedback%"},
       {"command": "changeReview.importFeedback", "title": "%importFeedback%"},
@@ -146,7 +150,7 @@
       "activitybar": [
         {
           "id": "changeReview",
-          "title": "ChangeInbox",
+          "title": "PatchHutch",
           "icon": "review.svg"
         }
       ]
@@ -170,7 +174,7 @@
         }
       ]
     },
-    "submenus": [{"id": "changeReview.selection", "label": "ChangeInbox"}],
+    "submenus": [{"id": "changeReview.selection", "label": "PatchHutch"}],
     "menus": {
       "editor/context": [
         {"command": "changeReview.noteLine", "when": "changeReview.active && !editorHasSelection", "group": "navigation@20"},
@@ -236,7 +240,7 @@
       ]
     },
     "configuration": {
-      "title": "ChangeInbox",
+      "title": "PatchHutch",
       "properties": {
         "changeReview.python": {
           "type": "string",
@@ -268,7 +272,7 @@
     "colors": [
       {
         "id": "changeReview.pending.lineBackground",
-        "description": "ChangeInbox pending lineBackground.",
+        "description": "PatchHutch pending lineBackground.",
         "defaults": {
           "dark": "#7da8e32c",
           "light": "#275d992c",
@@ -278,7 +282,7 @@
       },
       {
         "id": "changeReview.pending.overview",
-        "description": "ChangeInbox pending overview.",
+        "description": "PatchHutch pending overview.",
         "defaults": {
           "dark": "#8fbdf5",
           "light": "#275d99",
@@ -288,7 +292,7 @@
       },
       {
         "id": "changeReview.approved.lineBackground",
-        "description": "ChangeInbox approved lineBackground.",
+        "description": "PatchHutch approved lineBackground.",
         "defaults": {
           "dark": "#76cc8e2c",
           "light": "#2786482c",
@@ -298,7 +302,7 @@
       },
       {
         "id": "changeReview.approved.overview",
-        "description": "ChangeInbox approved overview.",
+        "description": "PatchHutch approved overview.",
         "defaults": {
           "dark": "#a6dfaa",
           "light": "#22693c",
@@ -308,7 +312,7 @@
       },
       {
         "id": "changeReview.revise.lineBackground",
-        "description": "ChangeInbox revise lineBackground.",
+        "description": "PatchHutch revise lineBackground.",
         "defaults": {
           "dark": "#d9b45e2c",
           "light": "#976e0a2c",
@@ -318,7 +322,7 @@
       },
       {
         "id": "changeReview.revise.overview",
-        "description": "ChangeInbox revise overview.",
+        "description": "PatchHutch revise overview.",
         "defaults": {
           "dark": "#e5c16d",
           "light": "#765300",
@@ -328,7 +332,7 @@
       },
       {
         "id": "changeReview.hold.lineBackground",
-        "description": "ChangeInbox hold lineBackground.",
+        "description": "PatchHutch hold lineBackground.",
         "defaults": {
           "dark": "#d9b45e2c",
           "light": "#976e0a2c",
@@ -338,7 +342,7 @@
       },
       {
         "id": "changeReview.hold.overview",
-        "description": "ChangeInbox hold overview.",
+        "description": "PatchHutch hold overview.",
         "defaults": {
           "dark": "#e5c16d",
           "light": "#765300",
@@ -348,7 +352,7 @@
       },
       {
         "id": "changeReview.rejected.lineBackground",
-        "description": "ChangeInbox rejected lineBackground.",
+        "description": "PatchHutch rejected lineBackground.",
         "defaults": {
           "dark": "#e581812c",
           "light": "#bf343a2c",
@@ -358,7 +362,7 @@
       },
       {
         "id": "changeReview.rejected.overview",
-        "description": "ChangeInbox rejected overview.",
+        "description": "PatchHutch rejected overview.",
         "defaults": {
           "dark": "#ffa09b",
           "light": "#9d3236",
@@ -368,7 +372,7 @@
       },
       {
         "id": "changeReview.stale.lineBackground",
-        "description": "ChangeInbox stale lineBackground.",
+        "description": "PatchHutch stale lineBackground.",
         "defaults": {
           "dark": "#ed96662c",
           "light": "#bc562a2c",
@@ -378,7 +382,7 @@
       },
       {
         "id": "changeReview.stale.overview",
-        "description": "ChangeInbox stale overview.",
+        "description": "PatchHutch stale overview.",
         "defaults": {
           "dark": "#ffc097",
           "light": "#963d1a",
@@ -390,11 +394,11 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/lgyEthan/changeinbox.git",
+    "url": "https://github.com/lgyEthan/patchhutch.git",
     "directory": "extension"
   },
-  "homepage": "https://github.com/lgyEthan/changeinbox#readme",
+  "homepage": "https://github.com/lgyEthan/patchhutch#readme",
   "bugs": {
-    "url": "https://github.com/lgyEthan/changeinbox/issues"
+    "url": "https://github.com/lgyEthan/patchhutch/issues"
   }
 }

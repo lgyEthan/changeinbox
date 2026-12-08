@@ -1,6 +1,6 @@
 # 계산은 수렴했는데 왜 분자가 움직이지 않았을까?
 
-[English](README.md) · [두 예제 실행](../../README.ko.md#예제-실행) · [결합 경로 영상](https://raw.githubusercontent.com/lgyEthan/changeinbox/main/examples/cotpp/media/ko/comparison.mp4)
+[English](README.md) · [두 예제 실행](../../README.ko.md#예제-실행) · [결합 경로 영상](https://raw.githubusercontent.com/lgyEthan/patchhutch/main/examples/cotpp/media/ko/comparison.mp4)
 
 구리 표면 위에 코발트 테트라페닐포르피린(CoTPP) 분자가 놓여 있습니다. 위에서 일산화탄소(CO)가 내려옵니다. 구리는 그대로 두고, CO가 붙을 때 그 아래 분자가 움직이도록 해 달라는 요청이었습니다. 가운데 **초록색 코발트(Co)**를 따라가 보세요. 빨간색은 위에서 내려오는 CO의 산소입니다.
 
@@ -37,7 +37,7 @@
 python .change-review/ai/probes/cotpp_co.py
 ```
 
-ChangeInbox 저장소 루트에서 다음 명령을 실행하면 임시 폴더에서 두 버전 모두에 같은 회귀 테스트를 적용합니다.
+PatchHutch 저장소 루트에서 다음 명령을 실행하면 임시 폴더에서 두 버전 모두에 같은 회귀 테스트를 적용합니다.
 
 ```sh
 python -m pip install pytest

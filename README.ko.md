@@ -1,4 +1,4 @@
-# ChangeInbox
+# PatchHutch
 
 [English](README.md) · **한국어**
 
@@ -6,15 +6,25 @@
 
 VS Code에서 실제로 바뀐 코드와 수정 이유를 항목별로 확인하세요. 승인한 항목은 개별 커밋으로 올리고, 다시 고칠 항목은 해당 코드에 메모를 남겨 원래 AI 채팅으로 돌려보내세요.
 
-[VS Code 확장 다운로드](https://github.com/lgyEthan/changeinbox/releases/download/v0.4.1/changeinbox-0.4.1.vsix) · [검토 과정 MP4 다운로드](https://raw.githubusercontent.com/lgyEthan/changeinbox/main/docs/images/ko/workflow.mp4) · [예제 실행](#예제-실행) · [내 코드 검토](#내-코드-검토)
+[VS Code 확장 다운로드](https://github.com/lgyEthan/patchhutch/releases/download/v0.5.0/patchhutch-0.5.0.vsix) · [예제 실행](#예제-실행) · [내 코드 검토](#내-코드-검토)
 
-[![실제 VS Code에서 미리보기 수정과 계산 결과를 비교하고 한 줄에 메모한 뒤 작업별 검토 결과를 인계하는 과정](docs/images/ko/workflow.gif)](https://raw.githubusercontent.com/lgyEthan/changeinbox/main/docs/images/ko/workflow.mp4)
+![가속기에서 나온 빔이 실험 허치로 들어가고, 개발자가 그 안에서 코드 변경을 살펴보는 그림](docs/images/patchhutch.png)
 
-*실제 VS Code 화면 5장으로 만든 21.5초 영상입니다.* [작업별 검토 화면](docs/images/ko/review-groups.png) · [인계 문서 보기](docs/images/ko/review-handoff.png) · [분자 움직임 비교로 이동](#코드-한-줄만-보고-판단하기-어려울-때)
+## 왜 PatchHutch인가요?
+
+AI는 우리가 한 번에 검토하기 어려울 만큼 빠르게 코드를 바꿉니다. 그 힘을 빌려 코드를 발전시키되, 무엇이 바뀌었고 왜 나아졌는지 확인하고 반영을 결정하는 일은 개발자의 책임입니다.
+
+방사광 가속기가 빔을 만들면 연구자는 실험실인 **허치(hutch)**에서 그 빔으로 시료를 분석합니다. 로고의 가속기는 AI의 계산 능력, 시료는 코드 변경분인 **패치(patch)**입니다. VS Code에서 그 패치를 작업별로 살펴보고, 근거를 확인한 항목을 승인하세요. 더 설명하거나 고칠 부분은 원래 채팅으로 돌려보낼 수 있습니다.
+
+## 검토 흐름 보기
+
+[![실제 VS Code에서 미리보기 수정과 계산 결과를 비교하고 한 줄에 메모한 뒤 작업별 검토 결과를 인계하는 과정](docs/images/ko/workflow.gif)](https://raw.githubusercontent.com/lgyEthan/patchhutch/main/docs/images/ko/workflow.mp4)
+
+*이름을 바꾸기 전 실제 VS Code 화면으로 만든 21.5초 영상입니다.* [검토 과정 MP4 다운로드](https://raw.githubusercontent.com/lgyEthan/patchhutch/main/docs/images/ko/workflow.mp4) · [작업별 검토 화면](docs/images/ko/review-groups.png) · [인계 문서 보기](docs/images/ko/review-handoff.png)
 
 ## 내 코드 검토
 
-**[ChangeInbox 스킬](.agents/skills/changeinbox/SKILL.md)**은 AI가 Git 변경 내역을 어떤 기준으로 묶고 설명할지 정합니다. **VS Code 확장**은 카드 옆에 실제 코드를 열고 내 판단을 기록합니다. **원래 개발하던 채팅**은 앞서 논의한 이유와 내 피드백을 함께 읽고 다음 수정을 맡습니다. 같은 작업 폴더의 파일로 연결되므로 별도 MCP 서버나 새 AI 계정이 필요 없습니다.
+**[PatchHutch 스킬](.agents/skills/patchhutch/SKILL.md)**은 AI가 Git 변경 내역을 어떤 기준으로 묶고 설명할지 정합니다. **VS Code 확장**은 카드 옆에 실제 코드를 열고 내 판단을 기록합니다. **원래 개발하던 채팅**은 앞서 논의한 이유와 내 피드백을 함께 읽고 다음 수정을 맡습니다. 같은 작업 폴더의 파일로 연결되므로 별도 MCP 서버나 새 AI 계정이 필요 없습니다.
 
 ### 1. 평소 쓰던 채팅에서 수정을 요청합니다
 
@@ -24,15 +34,15 @@ VS Code에서 실제로 바뀐 코드와 수정 이유를 항목별로 확인하
 
 ### 2. 같은 AI에게 항목별 수정 보고를 요청합니다
 
-VS Code에서 AI가 수정한 Git 폴더를 열고 명령 팔레트에서 **ChangeInbox: AI 검토 준비**를 실행합니다. 아직 커밋하지 않은 변경만 보려면 `HEAD`를, 이미 커밋한 변경까지 보려면 첫 수정 직전 커밋을 선택합니다. 확장이 `.change-review/ai/`에 변경 내역과 작성 규칙, 스킬을 준비합니다.
+VS Code에서 AI가 수정한 Git 폴더를 열고 명령 팔레트에서 **PatchHutch: AI 검토 준비**를 실행합니다. 아직 커밋하지 않은 변경만 보려면 `HEAD`를, 이미 커밋한 변경까지 보려면 첫 수정 직전 커밋을 선택합니다. 확장이 `.change-review/ai/`에 변경 내역과 작성 규칙, 스킬을 준비합니다.
 
 한 항목은 한 번에 승인 여부를 결정할 수 있는 변경입니다. 관련 코드와 테스트가 여러 파일에 흩어져 있어도 같은 항목에 묶을 수 있습니다.
 
 **원래 채팅에 붙여 넣을 요청문**
 
-> `.change-review/ai/REQUEST.md`를 읽고 ChangeInbox 스킬의 Mode A에 따라 한국어로 검토 카드를 만들어 줘. 내가 따로 결정할 수 있는 작업끼리 묶고 관련 코드, 테스트, 문서를 연결해. 이전에 무엇이 문제였고 어떻게 고쳤는지, 실제로 뭘 확인했는지 보여 줘. 내가 요청한 범위 밖의 수정은 따로 짚어 줘. `.change-review/ai/changes.json`을 저장하고 검증해. 이번에는 코드와 내 검토 기록을 건드리지 마.
+> `.change-review/ai/REQUEST.md`를 읽고 PatchHutch 스킬의 Mode A에 따라 한국어로 검토 카드를 만들어 줘. 내가 따로 결정할 수 있는 작업끼리 묶고 관련 코드, 테스트, 문서를 연결해. 이전에 무엇이 문제였고 어떻게 고쳤는지, 실제로 뭘 확인했는지 보여 줘. 내가 요청한 범위 밖의 수정은 따로 짚어 줘. `.change-review/ai/changes.json`을 저장하고 검증해. 이번에는 코드와 내 검토 기록을 건드리지 마.
 
-VS Code에서 **ChangeInbox: AI 검토 가져오기**로 위 `changes.json`을 선택하세요. **전체 변경**에서 원하는 작업을 고르고 **파일 전체 비교**로 코드를 봅니다. 연결된 구간을 원하는 순서로 읽어도 됩니다. 다음 변경은 **Alt+J**, 이전은 **Alt+K**, 다음 미검토 변경은 **Alt+U**입니다.
+VS Code에서 **PatchHutch: AI 검토 가져오기**로 위 `changes.json`을 선택하세요. **전체 변경**에서 원하는 작업을 고르고 **파일 전체 비교**로 코드를 봅니다. 연결된 구간을 원하는 순서로 읽어도 됩니다. 다음 변경은 **Alt+J**, 이전은 **Alt+K**, 다음 미검토 변경은 **Alt+U**입니다.
 
 ### 3. 항목별로 승인하거나 수정 요청을 남깁니다
 
@@ -48,7 +58,9 @@ VS Code에서 **ChangeInbox: AI 검토 가져오기**로 위 `changes.json`을 �
 
 ![에너지 테스트는 확인했고 계산 코드 7행에만 수정 요청을 남긴 실제 VS Code 화면](docs/images/ko/review-line-note.png)
 
-**한 줄이 왜 이렇게 바뀌었는지만 궁금하다면** 메모에 질문을 적고 **설명 요청문 복사**를 누릅니다. 같은 폴더를 읽을 수 있는 채팅에 붙여 넣으세요. VS Code에서 새로 연 채팅은 코드와 근거를 볼 수 있지만 이전 설계 논의는 모를 수 있습니다. **ChangeInbox: AI 답변 가져오기**로 `feedback-reply.json`을 열고, 납득한 뒤 직접 해결 표시를 합니다.
+**한 줄이 왜 이렇게 바뀌었는지만 궁금하다면** 메모에 질문을 적고 **설명 요청문 복사**를 누릅니다. 같은 폴더를 읽을 수 있는 채팅에 붙여 넣으세요. VS Code에서 새로 연 채팅은 코드와 근거를 볼 수 있지만 이전 설계 논의는 모를 수 있습니다. **PatchHutch: AI 답변 가져오기**로 `feedback-reply.json`을 열고, 납득한 뒤 직접 해결 표시를 합니다.
+
+카드에서 **코드를 다른 케이스로 옮기기…**를 눌러 선택한 구간을 옮기거나 새 케이스로 분리할 수 있습니다. 모든 구간을 기존 케이스로 옮기면 합쳐집니다. 확정하기 전에 코드와 의존 관계를 확인하세요. 줄 메모와 이어진 대화는 해당 구간과 함께 이동합니다. 범위가 바뀐 케이스는 다시 검토하고, 이전 설명과 승인은 로컬 이력에서 볼 수 있습니다.
 
 ### 4. 원래 채팅으로 돌아가 추가 수정을 맡깁니다
 
@@ -62,6 +74,8 @@ VS Code에서 **ChangeInbox: AI 검토 가져오기**로 위 `changes.json`을 �
 
 **다시 VS Code에서 확인합니다.** 기존 카드에 대한 답변은 **AI 답변 가져오기**로 `feedback-reply.json`을 엽니다. 새 카드를 포함한 전체 검토본을 받았다면 **AI 검토 가져오기**를 사용합니다. 바뀐 구간과 그 영향을 받는 카드, 미분류 변경을 확인합니다. 답변이 도착해도 메모는 직접 해결할 때까지 남습니다. 더 고칠 부분이 있다면 다시 인계하세요.
 
+카드를 다시 열면 상단의 **마지막 승인 이후 바뀐 것**에서 코드, 설명, 검증 근거와 AI 답변의 변경을 확인할 수 있습니다. 원래 채팅이 VS Code 터미널에서 실행 중이라면 **AI 피드백 → 기존 AI 터미널에 인계문 입력**에서 대화가 열린 터미널을 선택하세요. 들어간 문구를 확인한 뒤 Enter를 누릅니다.
+
 ### 5. 승인한 항목을 커밋하고 푸시합니다
 
 승인한 항목의 카드에서 **커밋 / 푸시…**를 누릅니다. 실제로 들어갈 코드, 같은 파일에서 빠지는 구간, 대상 저장소를 확인하고 커밋 메시지를 직접 작성하세요. **로컬 커밋만** 또는 **커밋 후 푸시**를 선택합니다. 푸시하면 검토 기준 커밋에서 시작한 별도 브랜치를 `origin`에 올립니다. 원격에 없는 기준 커밋의 이력도 함께 전송됩니다.
@@ -70,6 +84,7 @@ VS Code에서 **ChangeInbox: AI 검토 가져오기**로 위 `changes.json`을 �
 - 코드를 직접 고쳤다면 모두 저장하고 **편집 구간 연결…**을 누릅니다. 여러 줄로 늘어난 변경의 연결을 확인하고 새 구간에 소속을 지정한 뒤 다시 승인합니다. 기준 코드로 되돌린 구간은 이전 diff를 읽고 **이 구간을 직접 되돌렸습니다**를 선택하세요. 코드를 옮겼거나 여러 작업이 섞였으면 취소하고 원래 채팅에서 카드 갱신을 요청하세요.
 - 기존 모듈에 추가한 함수가 빠지면 미리보기에서 그 함수를 정의한 케이스를 확인할 수 있습니다. 메시지를 작성한 뒤 **선택한 코드만 테스트…**를 누르고 신뢰하는 명령을 직접 입력하세요. 기준 코드에 선택한 수정만 적용한 임시 폴더에서 사용자 권한으로 실행합니다. 실패하면 이번 커밋 절차가 중단됩니다.
 - LFS 등 Git 필터가 설정된 파일은 저장소의 일반 Git 절차를 따르세요. 서브모듈에 남은 수정은 해당 저장소에서 먼저 처리해야 합니다.
+- **선택한 케이스를 순서대로 커밋**으로 커밋별 diff를 확인하세요. 선택한 필수 의존 케이스는 먼저 올라가고, 릴리스 단위나 공유 코드를 가진 케이스는 한 커밋에 들어갑니다. 커밋 메시지를 각각 작성하고 **커밋마다 테스트…**로 그 시점의 코드를 검증할 수 있습니다. 검토와 승인은 원하는 순서로 진행하세요.
 - [커밋 전 검사와 제한 사항](DEVELOPMENT.md#isolated-case-commits) · [새 버전 직접 빌드하기](DEVELOPMENT.md#build-and-test).
 
 ### 원래 채팅에서 커밋을 맡기려면
@@ -93,11 +108,11 @@ VS Code에서 **ChangeInbox: AI 검토 가져오기**로 위 `changes.json`을 �
 + atoms.set_constraint(FixAtoms(mask=[a.symbol == "Cu" for a in atoms]))
 ```
 
-[![v_ase로 렌더링한 두 경로. 오른쪽에서는 초록색 코발트가 올라오고 양쪽 모두 구리는 제자리에 있습니다.](examples/cotpp/media/ko/comparison.gif)](https://raw.githubusercontent.com/lgyEthan/changeinbox/main/examples/cotpp/media/ko/comparison.mp4)
+[![v_ase로 렌더링한 두 경로. 오른쪽에서는 초록색 코발트가 올라오고 양쪽 모두 구리는 제자리에 있습니다.](examples/cotpp/media/ko/comparison.gif)](https://raw.githubusercontent.com/lgyEthan/patchhutch/main/examples/cotpp/media/ko/comparison.mp4)
 
 **마지막 확대 장면에서 초록색 원자를 보세요.** 구리만 고정한 오른쪽에서는 코발트가 처음보다 **0.431 Å** 올라옵니다. 구리 300개는 그대로입니다. 17장은 예시 모델의 결합 경로 순서입니다. 이 수치는 고정 조건이 계산을 어떻게 바꾸는지 보여 주며, 실제 물질의 변위를 예측하는 데 쓸 수 없습니다.
 
-[전후 비교 MP4 다운로드](https://raw.githubusercontent.com/lgyEthan/changeinbox/main/examples/cotpp/media/ko/comparison.mp4) · [모델과 측정값, 해석 범위](examples/cotpp/README.ko.md)
+[전후 비교 MP4 다운로드](https://raw.githubusercontent.com/lgyEthan/patchhutch/main/examples/cotpp/media/ko/comparison.mp4) · [모델과 측정값, 해석 범위](examples/cotpp/README.ko.md)
 
 **이제 원래 채팅에 무엇을 다시 부탁할까요?** 수정된 고정 조건을 선택하고 아래처럼 메모한 뒤 인계합니다.
 
@@ -109,20 +124,22 @@ VS Code에서 **ChangeInbox: AI 검토 가져오기**로 위 `changes.json`을 �
 
 ## 예제 실행
 
-[0.4.1 릴리스](https://github.com/lgyEthan/changeinbox/releases/tag/v0.4.1)에서 VSIX를 받아 VS Code 확장 보기의 **… → VSIX에서 설치**로 설치하세요. 두 예제는 VS Code 1.100 이상, Git, 활성화한 **Python 3.11 이상** 가상환경에서 실행합니다. 확장 자체는 Python 3.9 이상에서 동작합니다. 예제에는 검토 카드와 렌더링한 영상이 들어 있습니다.
+[PatchHutch 릴리스](https://github.com/lgyEthan/patchhutch/releases/tag/v0.5.0)에서 VSIX를 받아 VS Code 확장 보기의 **… → VSIX에서 설치**로 설치하세요. 두 예제는 VS Code 1.100 이상, Git, 활성화한 **Python 3.11 이상** 가상환경에서 실행합니다. 확장 자체는 Python 3.9 이상에서 동작합니다. 예제에는 검토 카드와 렌더링한 영상이 들어 있습니다.
+
+ChangeInbox를 사용 중이면 같은 VS Code 프로필에 PatchHutch를 설치하고 이전 확장을 비활성화하세요. 같은 작업 폴더를 열면 `.change-review/`의 카드와 승인, 메모를 이어서 볼 수 있습니다.
 
 ```sh
-git clone --depth 1 https://github.com/lgyEthan/changeinbox.git
-cd changeinbox
+git clone --depth 1 https://github.com/lgyEthan/patchhutch.git
+cd patchhutch
 python -m pip install . ase==3.30.0
 python -B examples/create_demo.py ../copper-cell --locale ko
 python -B examples/cotpp/create_demo.py ../co-binding --locale ko
 code ../copper-cell
 ```
 
-분자 영상 예제는 `../co-binding`을 여세요. 두 폴더 모두 **ChangeInbox: AI 검토 가져오기**에서 `.change-review/ai/changes.json`을 선택합니다. `code` 명령이 없으면 **파일 → 폴더 열기**를 사용하세요. 필요하면 `changeReview.python`에 가상환경의 Python 경로를 지정합니다.
+분자 영상 예제는 `../co-binding`을 여세요. 두 폴더 모두 **PatchHutch: AI 검토 가져오기**에서 `.change-review/ai/changes.json`을 선택합니다. `code` 명령이 없으면 **파일 → 폴더 열기**를 사용하세요. 필요하면 `changeReview.python`에 가상환경의 Python 경로를 지정합니다.
 
-VSIX에는 해당 릴리스의 스킬이 들어 있습니다. 위의 `pip install .` 명령은 개발 채팅에서 사용할 CLI와 [저장소의 최신 스킬](.agents/skills/changeinbox/SKILL.md)을 설치합니다. 최신 스킬로 준비하려면 VS Code의 검토 준비 명령 대신 검토 대상 폴더에서 `python -m change_review prepare --base HEAD --locale ko`를 실행하세요. 비교 기준은 2단계에 맞게 바꾸세요.
+VSIX에는 해당 릴리스의 스킬이 들어 있습니다. 위의 `pip install .` 명령은 개발 채팅에서 사용할 CLI와 [저장소의 최신 스킬](.agents/skills/patchhutch/SKILL.md)을 설치합니다. 최신 스킬로 준비하려면 VS Code의 검토 준비 명령 대신 검토 대상 폴더에서 `python -m patchhutch prepare --base HEAD --locale ko`를 실행하세요. 비교 기준은 2단계에 맞게 바꾸세요.
 
 검토 파일에는 코드, 경로, 메모, 명령 출력이 들어갈 수 있습니다. 외부에 공유하기 전에 내용을 확인하세요. 검증된 AI 답변 자동 반영은 기본적으로 꺼져 있습니다. 첫 검토본과 카드 분할·병합은 직접 가져와야 합니다.
 

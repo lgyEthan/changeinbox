@@ -1,3 +1,3 @@
-"""Local review tools for ChangeInbox."""
+"""Local review tools for PatchHutch."""
 
-__version__ = "0.4.1"
+__version__ = "0.5.0"

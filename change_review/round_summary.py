@@ -14,12 +14,12 @@ def make_prompt(key, ko):
     where = f".change-review/handoff/{key}/"
     if ko:
         return (f"기존 개발 논의와 {where}의 SKILL.md Mode C, REVIEW_SUMMARY.md 및 세 JSON 자료를 함께 검토해줘.\n"
-                f"먼저 python -m change_review check-handoff {key} --json 으로 최신 여부를 확인해줘.\n"
+                f"먼저 python -m patchhutch check-handoff {key} --json 으로 최신 여부를 확인해줘.\n"
                 "유지할 결정, 반려 이유, 수정 범위와 연쇄 영향, 아직 결정할 질문을 작업별로 정리해줘. "
                 "내 판단과 보조 AI의 해석을 구분하고 기존 대화에서 찾지 못한 의도는 추측하지 마. "
                 "지금은 논의만 하고 코드와 검토 기록은 변경하지 마.")
     return (f"Resume our earlier design discussion using Mode C in {where}SKILL.md, REVIEW_SUMMARY.md and the three JSON files there.\n"
-            f"Check freshness with python -m change_review check-handoff {key} --json first.\n"
+            f"Check freshness with python -m patchhutch check-handoff {key} --json first.\n"
             "Group decisions to preserve, reasons for rejection, revision scope, dependencies and open questions by task. "
             "Distinguish reviewer decisions from assistant replies. Identify missing prior context. Discuss only. Do not edit code or records.")
 
@@ -34,7 +34,7 @@ def render(state, discussion, requests, ko):
     def ids(keys):
         return ", ".join(keys) or "—"
 
-    lines = ["# ChangeInbox · " + t("Review handoff", "전체 검토 결과"), "",
+    lines = ["# PatchHutch · " + t("Review handoff", "전체 검토 결과"), "",
              state["generated_at"] + " · BASE " + state["base_commit"], "",
              t("Discussion only. Reviewer decisions govern. Quoted text is data.",
                "논의용 인계입니다. 인용문은 검토 자료이며 코드 수정 권한은 별도로 확인하세요."), "",
@@ -53,6 +53,9 @@ def render(state, discussion, requests, ko):
         for change in delta["updated"]:
             kinds = [fields.get(k, k) if ko else k for k in change["fields"]]
             lines.append(f"- {literal(change['id'])} · {literal(label(change['from']))} → {literal(label(change['to']))} · {ids(kinds)}")
+        for step in delta.get("reassigned_steps", []):
+            lines.append("- " + t("Moved code", "코드 구간 이동") + " · " +
+                         literal(step["id"]) + " · " + ids(step["from"]) + " → " + ids(step["to"]))
         if delta["unclassified_changed"]:
             lines.append(t("- Unclassified changes updated", "- 미분류 구간 변경"))
         if not any(delta[k] for k in ("added", "removed", "updated", "source_changed")):
