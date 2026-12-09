@@ -111,6 +111,8 @@ For automation inspect `python -m patchhutch case-track --help` and `python -m p
 
 ## Build and test
 
+PyPI publication uses the **Publish PatchHutch to PyPI** workflow on `main`. Pass the published GitHub release tag and the wheel's SHA-256. The workflow downloads that exact wheel, verifies its checksum and publishes it through the `pypi` GitHub environment. The PyPI trusted publisher is scoped to repository `lgyEthan/patchhutch`, workflow `publish-pypi.yml` and environment `pypi`. Running the workflow is a separate action after a release is published.
+
 Use Node.js 22+, npm, Python and pytest. For the copper demo and its tests, use Python 3.10+ with `python -m pip install ase==3.29.0`. Run from the project root.
 
 ```sh

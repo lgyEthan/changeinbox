@@ -1,0 +1,44 @@
+name: Publish PatchHutch to PyPI
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Published GitHub release tag, for example v0.5.0
+        required: true
+        type: string
+      wheel_sha256:
+        description: SHA-256 of the wheel attached to that release
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  publish:
+    if: github.repository == 'lgyEthan/patchhutch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Verify and download the released wheel
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          WHEEL_SHA256: ${{ inputs.wheel_sha256 }}
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ || ! "$WHEEL_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "Supply a stable release tag and its wheel's SHA-256." >&2
+            exit 1
+          fi
+          wheel="patchhutch-${RELEASE_TAG#v}-py3-none-any.whl"
+          release=$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease)
+          jq -e '.isDraft == false and .isPrerelease == false' <<< "$release" > /dev/null
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$wheel" --dir dist
+          printf '%s  %s\n' "$WHEEL_SHA256" "dist/$wheel" | sha256sum --check --strict
+
+      - name: Publish the verified wheel
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
