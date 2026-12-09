@@ -2,7 +2,7 @@
 
 ## CLI setup
 
-Install the Python wheel from the [release](https://github.com/lgyEthan/patchhutch/releases/tag/v0.5.0) or run `python -m pip install .` at the project root. Python 3.9+ and Git are required. The VSIX includes its own copy of the Python modules. Install the CLI separately for shell commands or a coding assistant that runs them. Use `python -m patchhutch` for new instructions. Existing `python -m change_review` commands remain supported.
+Install the CLI from [PyPI](https://pypi.org/project/patchhutch/) with `python -m pip install patchhutch`, or run `python -m pip install .` at the project root to work from source. Python 3.9+ and Git are required. The VS Code extension includes its own copy of the CLI. Use `python -m patchhutch` for new instructions. Existing `python -m change_review` commands remain supported.
 
 Run the following commands in the checkout you want to review. For committed changes, replace `HEAD` with the commit before those changes.
 

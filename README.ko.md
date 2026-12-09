@@ -6,7 +6,7 @@
 
 VS Code에서 실제로 바뀐 코드와 수정 이유를 항목별로 확인하세요. 승인한 항목은 개별 커밋으로 올리고, 다시 고칠 항목은 해당 코드에 메모를 남겨 원래 AI 채팅으로 돌려보내세요.
 
-[VS Code 확장 다운로드](https://github.com/lgyEthan/patchhutch/releases/download/v0.5.0/patchhutch-0.5.0.vsix) · [예제 실행](#예제-실행) · [내 코드 검토](#내-코드-검토)
+[VS Code Marketplace에서 설치](https://marketplace.visualstudio.com/items?itemName=change-review-tools.patchhutch) · [예제 실행](#예제-실행) · [내 코드 검토](#내-코드-검토)
 
 ![가속기에서 나온 빔이 실험 허치로 들어가고, 개발자가 그 안에서 코드 변경을 살펴보는 그림](docs/images/patchhutch.png)
 
@@ -124,7 +124,7 @@ VS Code에서 **PatchHutch: AI 검토 가져오기**로 위 `changes.json`을 �
 
 ## 예제 실행
 
-[PatchHutch 릴리스](https://github.com/lgyEthan/patchhutch/releases/tag/v0.5.0)에서 VSIX를 받아 VS Code 확장 보기의 **… → VSIX에서 설치**로 설치하세요. 두 예제는 VS Code 1.100 이상, Git, 활성화한 **Python 3.11 이상** 가상환경에서 실행합니다. 확장 자체는 Python 3.9 이상에서 동작합니다. 예제에는 검토 카드와 렌더링한 영상이 들어 있습니다.
+VS Code의 **확장** 보기에서 **PatchHutch**를 검색하고 **설치**를 누르세요. [Marketplace 페이지](https://marketplace.visualstudio.com/items?itemName=change-review-tools.patchhutch)에서도 설치할 수 있습니다. 예제를 실행하려면 VS Code 1.100 이상과 Git을 사용하고 **Python 3.11 이상** 가상환경을 활성화하세요. 확장 자체는 Python 3.9 이상에서 동작합니다. 예제에는 검토 카드와 렌더링한 영상이 들어 있습니다.
 
 ChangeInbox를 사용 중이면 같은 VS Code 프로필에 PatchHutch를 설치하고 이전 확장을 비활성화하세요. 같은 작업 폴더를 열면 `.change-review/`의 카드와 승인, 메모를 이어서 볼 수 있습니다.
 
@@ -139,7 +139,7 @@ code ../copper-cell
 
 분자 영상 예제는 `../co-binding`을 여세요. 두 폴더 모두 **PatchHutch: AI 검토 가져오기**에서 `.change-review/ai/changes.json`을 선택합니다. `code` 명령이 없으면 **파일 → 폴더 열기**를 사용하세요. 필요하면 `changeReview.python`에 가상환경의 Python 경로를 지정합니다.
 
-VSIX에는 해당 릴리스의 스킬이 들어 있습니다. 위의 `pip install .` 명령은 개발 채팅에서 사용할 CLI와 [저장소의 최신 스킬](.agents/skills/patchhutch/SKILL.md)을 설치합니다. 최신 스킬로 준비하려면 VS Code의 검토 준비 명령 대신 검토 대상 폴더에서 `python -m patchhutch prepare --base HEAD --locale ko`를 실행하세요. 비교 기준은 2단계에 맞게 바꾸세요.
+VS Code 확장에는 CLI와 [작성 스킬](.agents/skills/patchhutch/SKILL.md)이 포함되어 있습니다. 개발 채팅에서 터미널로 CLI를 사용하려면 해당 환경에 `python -m pip install patchhutch`로 설치하세요. 검토 대상 폴더에서 `python -m patchhutch prepare --base HEAD --locale ko`를 실행합니다. 비교 기준은 2단계에 맞게 바꾸세요.
 
 검토 파일에는 코드, 경로, 메모, 명령 출력이 들어갈 수 있습니다. 외부에 공유하기 전에 내용을 확인하세요. 검증된 AI 답변 자동 반영은 기본적으로 꺼져 있습니다. 첫 검토본과 카드 분할·병합은 직접 가져와야 합니다.
 

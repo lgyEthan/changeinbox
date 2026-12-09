@@ -6,7 +6,7 @@
 
 In VS Code, see what changed and why for each item. Push approved items as separate commits. For anything that needs another pass, leave a note on the code and send it back to the original AI chat.
 
-[Install the VS Code extension](https://github.com/lgyEthan/patchhutch/releases/download/v0.5.0/patchhutch-0.5.0.vsix) · [Run the examples](#try-it-locally) · [Review your own code](#review-your-own-code)
+[Install from VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=change-review-tools.patchhutch) · [Run the examples](#try-it-locally) · [Review your own code](#review-your-own-code)
 
 ![An accelerator ring sends a beam into an experimental hutch, where a developer examines a code patch.](docs/images/patchhutch.png)
 
@@ -124,7 +124,7 @@ The original Python constraint froze every atom except the last two. CO could ap
 
 ## Try it locally
 
-Install the [PatchHutch VSIX](https://github.com/lgyEthan/patchhutch/releases/tag/v0.5.0) with **Extensions: Install from VSIX…**. Use VS Code 1.100+, Git and an activated **Python 3.11+** virtual environment for these demos. The extension itself requires Python 3.9+. The examples include the rendered media and prepared cards.
+In VS Code, open **Extensions**, search for **PatchHutch** (`change-review-tools.patchhutch`), and select **Install**. You can also start from the [Marketplace listing](https://marketplace.visualstudio.com/items?itemName=change-review-tools.patchhutch). Use VS Code 1.100+, Git and an activated **Python 3.11+** virtual environment for the demos. The extension itself supports Python 3.9+. The examples include the rendered media and prepared cards.
 
 Upgrading from ChangeInbox? Install PatchHutch and disable the old extension in that VS Code profile. Open the same checkout to keep your cards, decisions and notes in `.change-review/`.
 
@@ -139,7 +139,7 @@ code ../copper-cell
 
 Open `../co-binding` for the movie example. In either folder run **PatchHutch: Import AI Review** and select `.change-review/ai/changes.json`. Use **File → Open Folder…** if `code` is unavailable. Set `changeReview.python` to the environment’s Python if needed.
 
-The VSIX includes its release skill. Installing the repository with `pip install .` also gives the original chat the CLI and current [skill](.agents/skills/patchhutch/SKILL.md). To prepare with that exact version, run `python -m patchhutch prepare --base HEAD --locale en` in the project being reviewed instead of the VS Code preparation command. Replace `HEAD` as described above.
+The extension bundles the CLI and [authoring skill](.agents/skills/patchhutch/SKILL.md). If your development chat uses the CLI from a terminal, install it in that environment with `python -m pip install patchhutch`. In the project being reviewed, run `python -m patchhutch prepare --base HEAD --locale en`. Choose the baseline as described above.
 
 Review files may contain code, paths, notes and command output. Inspect them before sharing. Automatic import of validated replies is off by default. Initial reviews and structural changes require manual import.
 
